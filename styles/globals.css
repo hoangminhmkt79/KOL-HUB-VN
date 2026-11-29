@@ -294,3 +294,9 @@ p { margin: 0; }
   .hero-grid-form { gap: 20px; padding-top: 6px; }
   .form-card { padding: 16px; }
 }
+
+.cast-opts{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cast-opt{text-align:left;border:2px solid var(--line,#e3e8e5);background:#fff;border-radius:14px;padding:12px;cursor:pointer;display:flex;flex-direction:column;gap:4px;font:inherit;color:inherit;transition:border-color .15s,background .15s}
+.cast-opt b{font-size:15px}.cast-opt span{font-size:12px;line-height:1.4;color:#5b6b64}
+.cast-opt.on{border-color:var(--brand-600,#e0603a);background:rgba(224,96,58,.07)}
+@media(max-width:480px){.cast-opts{grid-template-columns:1fr}}

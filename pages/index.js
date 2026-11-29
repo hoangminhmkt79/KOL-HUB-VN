@@ -79,7 +79,7 @@ function BriefModal({ c, onClose, onApply }) {
 // ================= Form đăng ký nhanh (5 trường, mobile-first) =================
 const FEE_CHIPS = [[300000, '300k'], [500000, '500k'], [1000000, '1 triệu'], [2000000, '2 triệu']];
 const PHONE_RE = /^(\+84|84|0)[0-9]{9,10}$/;
-const EMPTY = { name: '', phone: '', link: '', followers: '', fee: '', website: '' };
+const EMPTY = { name: '', phone: '', link: '', followers: '', fee: '', cast: 'free', website: '' };
 
 function validate(f) {
   const e = {};
@@ -88,8 +88,7 @@ function validate(f) {
   if (!normalizeTikTok(f.link).link) e.link = 'Dán link kênh TikTok (VD: tiktok.com/@tenkenh) hoặc @tenkenh.';
   const fl = parseMoney(f.followers);
   if (!(fl > 0)) e.followers = 'Nhập số follower (VD: 5000 hoặc 5k).';
-  const fee = parseMoney(f.fee);
-  if (!(fee >= 50000)) e.fee = 'Nhập con số cụ thể (VD: 500.000đ) — không để trống.';
+  if (f.cast === 'paid' && !(parseMoney(f.fee) >= 50000)) e.fee = 'Nhập mức bạn muốn (VD: 500.000đ) — hoặc chọn "Free cast".';
   return e;
 }
 
@@ -125,7 +124,7 @@ function QuickForm({ initial, onDone }) {
         body: JSON.stringify({
           quick: true, consent: true, website: f.website,
           name: f.name.trim(), phone: f.phone.replace(/[\s.-]/g, ''), tiktok_link: f.link.trim(),
-          followers: f.followers, package_fee: f.fee,
+          followers: f.followers, cast_mode: f.cast, ...(f.cast === 'paid' ? { package_fee: f.fee } : {}),
           ...(f.ref ? { ref: f.ref } : {}), ...(f.acq ? { acq: f.acq } : {}), ...(f.utm ? { utm: f.utm } : {}),
         }),
       });
@@ -164,17 +163,33 @@ function QuickForm({ initial, onDone }) {
         {fieldErr('followers') ? <div className="field-err" id="followers-msg">{err.followers}</div> : followers > 0 && <div className="field-ok">= {fmtNum(followers)} follower</div>}
       </div>
       <div>
-        <label className="label" htmlFor="f-fee">Booking fee mong muốn cho gói 2–3 video TikTok</label>
-        {input('fee', { id: 'f-fee', inputMode: 'numeric', placeholder: 'Ví dụ: 500.000đ hoặc 1.000.000đ — Bắt buộc nhập con số cụ thể, không để trống' })}
-        {fieldErr('fee') ? <div className="field-err" id="fee-msg">{err.fee}</div> : fee >= 50000 ? <div className="field-ok">= {fmtNum(fee)}đ cho gói 2–3 video</div> : <div className="hint">Bắt buộc nhập con số cụ thể, không để trống — hoặc chọn nhanh:</div>}
-        <div className="row wrap" style={{ gap: 6, marginTop: 8 }}>
-          {FEE_CHIPS.map(([v, lbl]) => (
-            <button key={v} type="button" className={`chip${fee === v ? ' on' : ''}`}
-              onClick={() => { setF(p => ({ ...p, fee: v.toLocaleString('vi-VN') + 'đ' })); setTouched(t => ({ ...t, fee: 1 })); setErr(validate({ ...f, fee: String(v) })); }}>
-              {lbl}
-            </button>
-          ))}
+        <div className="label" id="cast-l">Bạn muốn hợp tác theo hình thức nào?</div>
+        <div className="cast-opts" role="radiogroup" aria-labelledby="cast-l">
+          <button type="button" role="radio" aria-checked={f.cast === 'free'} className={`cast-opt${f.cast === 'free' ? ' on' : ''}`}
+            onClick={() => { setF(p => ({ ...p, cast: 'free' })); setErr(e => ({ ...e, fee: undefined })); }}>
+            <b>🎁 Free cast</b><span>Nhận sample miễn phí + hoa hồng mỗi đơn. Không cần nhập giá.</span>
+          </button>
+          <button type="button" role="radio" aria-checked={f.cast === 'paid'} className={`cast-opt${f.cast === 'paid' ? ' on' : ''}`}
+            onClick={() => { setF(p => ({ ...p, cast: 'paid' })); setTimeout(() => refs.fee.current?.focus(), 30); }}>
+            <b>💰 Có booking fee</b><span>Bạn tự đặt giá cho gói 2–3 video. Có thể trả giá từng offer.</span>
+          </button>
         </div>
+        {f.cast === 'paid' && (
+          <div style={{ marginTop: 10 }}>
+            <label className="label" htmlFor="f-fee">Booking fee mong muốn cho gói 2–3 video TikTok</label>
+            {input('fee', { id: 'f-fee', inputMode: 'numeric', placeholder: 'Ví dụ: 500.000đ hoặc 1.000.000đ' })}
+            {fieldErr('fee') ? <div className="field-err" id="fee-msg">{err.fee}</div> : fee >= 50000 ? <div className="field-ok">= {fmtNum(fee)}đ cho gói 2–3 video</div> : <div className="hint">Nhập con số cụ thể hoặc chọn nhanh:</div>}
+            <div className="row wrap" style={{ gap: 6, marginTop: 8 }}>
+              {FEE_CHIPS.map(([v, lbl]) => (
+                <button key={v} type="button" className={`chip${fee === v ? ' on' : ''}`}
+                  onClick={() => { setF(p => ({ ...p, fee: v.toLocaleString('vi-VN') + 'đ' })); setTouched(t => ({ ...t, fee: 1 })); setErr(validate({ ...f, fee: String(v) })); }}>
+                  {lbl}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {f.cast === 'free' && <div className="hint" style={{ marginTop: 8 }}>Sau khi nhận sample và lên video, creator có đơn sẽ được ưu tiên offer booking có phí.</div>}
       </div>
       <input tabIndex={-1} autoComplete="off" value={f.website} onChange={set('website')} style={{ position: 'absolute', left: -9999, width: 1, height: 1 }} aria-hidden="true" />
       {serverErr && <div className="alert alert-error small" role="alert">⚠ {serverErr}</div>}
@@ -214,7 +229,7 @@ const FAQ = [
   ['Có mất phí gì không?', 'Không. Sample được giao tận nhà miễn phí, không cọc, không phí ẩn. Bạn không phải trả bất kỳ khoản nào.'],
   ['Cần bao nhiêu follower?', 'Không yêu cầu follower lớn. Team ưu tiên kênh có tương tác thật (lượt xem / follower tốt) và nội dung phù hợp sản phẩm.'],
   ['Có phải đưa mật khẩu hay đăng nhập TikTok không?', 'Không bao giờ. Bạn chỉ gửi link kênh công khai. KOL Hub không yêu cầu mật khẩu, không liên kết hay cấp quyền tài khoản.'],
-  ['Booking fee để làm gì?', 'Là mức bạn mong muốn cho gói 2–3 video. Team dùng con số này để ghép chiến dịch có ngân sách phù hợp — bạn vẫn nhận, trả giá hoặc từ chối từng offer.'],
+  ['Mình không có giá cast thì sao?', 'Chọn "Free cast": nhận sample miễn phí + hoa hồng theo đơn, không cần nhập giá. Nếu chọn "Có booking fee", đây là mức bạn mong muốn cho gói 2–3 video. Team dùng con số này để ghép chiến dịch có ngân sách phù hợp — bạn vẫn nhận, trả giá hoặc từ chối từng offer.'],
   ['Khi nào nhận được sample?', 'Team liên hệ qua Zalo trong 24h để xác nhận địa chỉ. Sample được gửi khi hồ sơ được duyệt; bạn theo dõi mã vận đơn ngay trên link cá nhân.'],
   ['"Đẩy Ads" là gì?', 'Video đạt chuẩn (đúng brief, đăng đúng hạn) được brand chạy quảng cáo bằng Spark Ads / GMV Max — kênh bạn có thêm lượt xem và đơn hàng.'],
 ];

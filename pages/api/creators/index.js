@@ -111,6 +111,7 @@ async function create(req, res) {
   const phone = String(b.phone || '').replace(/[\s.-]/g, '').slice(0, 20);
   let link = String(b.tiktok_link || '').trim().slice(0, 512);
   let packageFee = null;
+  let freeCast = false;
   if (quick) {
     if (!name) bad('Nhập họ tên hoặc nickname.');
     if (!phone) bad('Nhập số điện thoại / Zalo để team gửi thông tin nhận sample.');
@@ -118,9 +119,14 @@ async function create(req, res) {
     const tt = normalizeTikTok(link);
     if (!tt.link) bad('Dán link kênh TikTok (VD: tiktok.com/@tenkenh) hoặc @tenkenh.');
     link = tt.link;
-    packageFee = Math.round(parseMoney(b.package_fee));
-    if (!Number.isFinite(packageFee) || packageFee < 50000) bad('Nhập booking fee bằng con số cụ thể (VD: 500.000đ hoặc 1.000.000đ).');
-    if (packageFee > 500000000) bad('Booking fee có vẻ chưa đúng — kiểm tra lại số 0.');
+    // Free cast (barter) là lựa chọn hợp lệ: không có fee → chỉ nhận sample + hoa hồng.
+    const raw = Math.round(parseMoney(b.package_fee)) || 0;
+    freeCast = b.cast_mode === 'free' || (b.cast_mode !== 'paid' && raw <= 0);
+    if (!freeCast) {
+      packageFee = raw;
+      if (packageFee < 50000) bad('Nhập booking fee bằng con số cụ thể (VD: 500.000đ) hoặc chọn Free cast.');
+      if (packageFee > 500000000) bad('Booking fee có vẻ chưa đúng — kiểm tra lại số 0.');
+    }
   }
   // Follower: nhận "5000", "5k", "1,2tr"
   const followers = Math.max(0, Math.round(quick ? parseMoney(b.followers) || 0 : toInt(b.followers)));
@@ -173,7 +179,7 @@ async function create(req, res) {
   const rules = await getRules();
   // Bước "Mức cast": creator tự khai giá + số video mong muốn (validate trước khi ghi)
   const rateCard = quick
-    ? parseRateCard({ package_fee: packageFee, package_videos: '2-3', deal_types: ['barter', 'hybrid', 'fee'] })
+    ? parseRateCard(freeCast ? { package_videos: '2-3', deal_types: ['barter', 'hybrid'], accepts_barter: true } : { package_fee: packageFee, package_videos: '2-3', deal_types: ['barter', 'hybrid', 'fee'] })
     : b.rate_card && typeof b.rate_card === 'object' ? parseRateCard(b.rate_card) : null;
   const out = await tx(async db => {
     let referredBy = null;
@@ -201,7 +207,7 @@ async function create(req, res) {
       );
       row = r.rows[0];
     }
-    await logEvent(db, { type: 'creator_applied', creator_id: row.id, actor: 'creator', message: `${quick ? `Đăng ký nhanh · booking ${packageFee.toLocaleString('vi-VN')}đ / gói 2–3 video` : `Đăng ký mới · ${followers.toLocaleString('vi-VN')} followers · score ${score}`}${referredBy ? ' · qua giới thiệu' : ''}${acq ? ` · nguồn ${acqSource} (${acq})` : utm.utm_source ? ` · UTM ${utm.utm_source}/${utm.utm_medium || '-'}` : ''}` });
+    await logEvent(db, { type: 'creator_applied', creator_id: row.id, actor: 'creator', message: `${quick ? `Đăng ký nhanh · ${freeCast ? 'Free cast (chỉ nhận sample)' : `booking ${packageFee.toLocaleString('vi-VN')}đ / gói 2–3 video`}` : `Đăng ký mới · ${followers.toLocaleString('vi-VN')} followers · score ${score}`}${referredBy ? ' · qua giới thiệu' : ''}${acq ? ` · nguồn ${acqSource} (${acq})` : utm.utm_source ? ` · UTM ${utm.utm_source}/${utm.utm_medium || '-'}` : ''}` });
     if (rateCard) {
       await saveRateCard(db, row.id, rateCard);
       const fee = rateCard.video_fee ? `${rateCard.video_fee.toLocaleString('vi-VN')}đ/video` : rateCard.package_fee ? `${rateCard.package_fee.toLocaleString('vi-VN')}đ/gói 2–3 video` : 'barter';
@@ -217,7 +223,7 @@ async function create(req, res) {
     return row;
   });
 
-  notifyTeam(`🆕 Creator đăng ký${quick ? ' nhanh' : ''}: ${name}${handle ? ` @${handle}` : ''}${quick ? ` · booking ${packageFee.toLocaleString('vi-VN')}đ/gói 2–3 video` : ''}`).catch(() => {});
+  notifyTeam(`🆕 Creator đăng ký${quick ? ' nhanh' : ''}: ${name}${handle ? ` @${handle}` : ''}${quick ? (freeCast ? ' · 🎁 Free cast' : ` · booking ${packageFee.toLocaleString('vi-VN')}đ/gói 2–3 video`) : ''}`).catch(() => {});
   return res.status(201).json({ success: true, portal_token: out.portal_token, ref_code: out.ref_code, status: out.status, score, quick });
 }
 
