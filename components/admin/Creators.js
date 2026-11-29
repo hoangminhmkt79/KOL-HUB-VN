@@ -152,7 +152,7 @@ export default function Creators({ openCreator, initial = {}, toast, go }) {
                       <div className="xs muted">{c.gpv != null ? `${fmtNum(c.gpv)}đ/view` : 'chưa có view'}{c.on_time_rate != null ? ` · đúng hạn ${Math.round(c.on_time_rate * 100)}%` : ''}</div>
                     </td>
                     <td className="small tnum hide-sm">
-                      {c.ask_fee != null ? <b>{fmtMoney(c.ask_fee)}đ</b> : c.ask_package != null ? <><b>{fmtMoney(c.ask_package)}đ</b><div className="xs muted">gói 2–3 video</div></> : <span className="muted">{c.ask_types ? 'Barter' : '—'}</span>}
+                      {c.ask_fee != null ? <b>{fmtMoney(c.ask_fee)}đ</b> : c.ask_package != null ? <><b>{fmtMoney(c.ask_package)}đ</b><div className="xs muted">gói 2–3 video</div></> : <span className="muted">{c.ask_types ? '🎁 Free cast' : '—'}</span>}
                       {c.ask_videos ? <div className="xs muted">{c.ask_videos} video/tháng</div> : null}
                     </td>
                     <td className="small tnum hide-sm">{c.sample_count} · {c.video_count} · {c.active_deals}{c.booked_fee > 0 && <div className="xs muted">phí {fmtMoney(c.booked_fee)}đ</div>}</td>

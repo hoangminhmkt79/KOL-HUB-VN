@@ -79,7 +79,7 @@ function BriefModal({ c, onClose, onApply }) {
 // ================= Form đăng ký nhanh (5 trường, mobile-first) =================
 const FEE_CHIPS = [[300000, '300k'], [500000, '500k'], [1000000, '1 triệu'], [2000000, '2 triệu']];
 const PHONE_RE = /^(\+84|84|0)[0-9]{9,10}$/;
-const EMPTY = { name: '', phone: '', link: '', followers: '', fee: '', website: '' };
+const EMPTY = { name: '', phone: '', link: '', followers: '', fee: '', cast: 'free', agree: false, website: '' };
 
 function validate(f) {
   const e = {};
@@ -88,8 +88,8 @@ function validate(f) {
   if (!normalizeTikTok(f.link).link) e.link = 'Dán link kênh TikTok (VD: tiktok.com/@tenkenh) hoặc @tenkenh.';
   const fl = parseMoney(f.followers);
   if (!(fl > 0)) e.followers = 'Nhập số follower (VD: 5000 hoặc 5k).';
-  const fee = parseMoney(f.fee);
-  if (!(fee >= 50000)) e.fee = 'Nhập con số cụ thể (VD: 500.000đ) — không để trống.';
+  if (!f.agree) e.agree = 'Tick đồng ý để team liên hệ bạn qua Zalo.';
+  if (f.cast === 'paid' && !(parseMoney(f.fee) >= 50000)) e.fee = 'Nhập mức bạn muốn (VD: 500.000đ) — hoặc chọn "Free cast".';
   return e;
 }
 
@@ -99,7 +99,7 @@ function QuickForm({ initial, onDone }) {
   const [touched, setTouched] = useState({});
   const [serverErr, setServerErr] = useState('');
   const [loading, setLoading] = useState(false);
-  const refs = { name: useRef(), phone: useRef(), link: useRef(), followers: useRef(), fee: useRef() };
+  const refs = { name: useRef(), phone: useRef(), link: useRef(), followers: useRef(), fee: useRef(), agree: useRef() };
   useEffect(() => { setF(p => ({ ...p, ...initial })); }, [initial]);
 
   const set = k => e => {
@@ -111,21 +111,22 @@ function QuickForm({ initial, onDone }) {
   const tt = normalizeTikTok(f.link);
   const followers = parseMoney(f.followers);
   const fee = parseMoney(f.fee);
+  const filled = [f.name.trim(), PHONE_RE.test(f.phone.replace(/[\s.-]/g, '')), normalizeTikTok(f.link).link, followers > 0].filter(Boolean).length;
 
   const submit = async e => {
     e.preventDefault();
     const v = validate(f);
-    setErr(v); setTouched({ name: 1, phone: 1, link: 1, followers: 1, fee: 1 });
-    const first = ['name', 'phone', 'link', 'followers', 'fee'].find(k => v[k]);
+    setErr(v); setTouched({ name: 1, phone: 1, link: 1, followers: 1, fee: 1, agree: 1 });
+    const first = ['name', 'phone', 'link', 'followers', 'fee', 'agree'].find(k => v[k]);
     if (first) { refs[first].current?.focus(); return; }
     setLoading(true);
     try {
       const r = await fetch('/api/creators', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          quick: true, consent: true, website: f.website,
+          quick: true, consent: f.agree === true, website: f.website,
           name: f.name.trim(), phone: f.phone.replace(/[\s.-]/g, ''), tiktok_link: f.link.trim(),
-          followers: f.followers, package_fee: f.fee,
+          followers: f.followers, cast_mode: f.cast, ...(f.cast === 'paid' ? { package_fee: f.fee } : {}),
           ...(f.ref ? { ref: f.ref } : {}), ...(f.acq ? { acq: f.acq } : {}), ...(f.utm ? { utm: f.utm } : {}),
         }),
       });
@@ -143,6 +144,36 @@ function QuickForm({ initial, onDone }) {
 
   return (
     <form onSubmit={submit} noValidate className="stack" style={{ gap: 14 }}>
+      <div className="xs muted" aria-live="polite">{filled >= 4 ? 'Sắp xong — còn tick đồng ý rồi gửi!' : `Còn ${4 - filled} ô nữa`}<div style={{ height: 4, borderRadius: 4, background: 'rgba(0,0,0,.08)', marginTop: 4 }}><div style={{ height: 4, borderRadius: 4, background: 'var(--brand-600,#e0603a)', width: `${filled * 25}%`, transition: 'width .2s' }} /></div></div>
+      <div>
+        <div className="label" id="cast-l">Bạn muốn nhận gì?</div>
+        <div className="cast-opts" role="radiogroup" aria-labelledby="cast-l">
+          <button type="button" role="radio" aria-checked={f.cast === 'free'} className={`cast-opt${f.cast === 'free' ? ' on' : ''}`}
+            onClick={() => { setF(p => ({ ...p, cast: 'free' })); setErr(e => ({ ...e, fee: undefined })); }}>
+            <b>🎁 Free cast</b><span>Nhận sample + hoa hồng mỗi đơn. Không cần báo giá.</span>
+          </button>
+          <button type="button" role="radio" aria-checked={f.cast === 'paid'} className={`cast-opt${f.cast === 'paid' ? ' on' : ''}`}
+            onClick={() => { setF(p => ({ ...p, cast: 'paid' })); setTimeout(() => refs.fee.current?.focus(), 30); }}>
+            <b>💰 Có booking fee</b><span>Tự đặt giá gói 2–3 video. Team ghép brand phù hợp.</span>
+          </button>
+        </div>
+        {f.cast === 'paid' && (
+          <div style={{ marginTop: 10 }}>
+            <label className="label" htmlFor="f-fee">Booking fee mong muốn cho gói 2–3 video TikTok</label>
+            {input('fee', { id: 'f-fee', inputMode: 'numeric', placeholder: 'Ví dụ: 500.000đ hoặc 1.000.000đ' })}
+            {fieldErr('fee') ? <div className="field-err" id="fee-msg">{err.fee}</div> : fee >= 50000 ? <div className="field-ok">= {fmtNum(fee)}đ cho gói 2–3 video</div> : <div className="hint">Nhập con số cụ thể hoặc chọn nhanh:</div>}
+            <div className="row wrap" style={{ gap: 6, marginTop: 8 }}>
+              {FEE_CHIPS.map(([v, lbl]) => (
+                <button key={v} type="button" className={`chip${fee === v ? ' on' : ''}`}
+                  onClick={() => { setF(p => ({ ...p, fee: v.toLocaleString('vi-VN') + 'đ' })); setTouched(t => ({ ...t, fee: 1 })); setErr(validate({ ...f, fee: String(v) })); }}>
+                  {lbl}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+        {f.cast === 'free' && <div className="hint" style={{ marginTop: 8, lineHeight: 1.6 }}>① Nhận sample → ② Video có đơn → ③ Ưu tiên nhận offer booking có phí (bạn vẫn được nhận, trả giá hoặc từ chối). Video không ra đơn: không phạt, không đòi trả sample.</div>}
+      </div>
       <div>
         <label className="label" htmlFor="f-name">Họ tên / Nickname</label>
         {input('name', { id: 'f-name', autoComplete: 'name', placeholder: 'Ví dụ: Thảo Nguyên (Reviewer)' })}
@@ -150,37 +181,29 @@ function QuickForm({ initial, onDone }) {
       </div>
       <div>
         <label className="label" htmlFor="f-phone">Số điện thoại / Zalo</label>
-        {input('phone', { id: 'f-phone', type: 'tel', inputMode: 'tel', autoComplete: 'tel', placeholder: 'Số Zalo để team gửi thông tin nhận sample' })}
+        {input('phone', { id: 'f-phone', type: 'tel', inputMode: 'tel', autoComplete: 'tel', placeholder: 'Số Zalo — chỉ để team nhắn xác nhận địa chỉ nhận sample' })}
         {fieldErr('phone') && <div className="field-err" id="phone-msg">{err.phone}</div>}
       </div>
       <div>
         <label className="label" htmlFor="f-link">Link kênh TikTok cá nhân</label>
-        {input('link', { id: 'f-link', inputMode: 'url', autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false, placeholder: 'Dán link kênh TikTok của bạn vào đây' })}
+        {input('link', { id: 'f-link', inputMode: 'url', autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false, placeholder: 'Dán link hoặc gõ @tenkenh' })}
         {fieldErr('link') ? <div className="field-err" id="link-msg">{err.link}</div> : tt.handle && <div className="field-ok">✓ Kênh @{tt.handle}</div>}
       </div>
       <div>
         <label className="label" htmlFor="f-followers">Số follower TikTok</label>
-        {input('followers', { id: 'f-followers', inputMode: 'numeric', placeholder: 'Ví dụ: 5000 hoặc 5k' })}
+        {input('followers', { id: 'f-followers', inputMode: 'numeric', placeholder: 'Gần đúng cũng được, VD: 3k' })}
         {fieldErr('followers') ? <div className="field-err" id="followers-msg">{err.followers}</div> : followers > 0 && <div className="field-ok">= {fmtNum(followers)} follower</div>}
-      </div>
-      <div>
-        <label className="label" htmlFor="f-fee">Booking fee mong muốn cho gói 2–3 video TikTok</label>
-        {input('fee', { id: 'f-fee', inputMode: 'numeric', placeholder: 'Ví dụ: 500.000đ hoặc 1.000.000đ — Bắt buộc nhập con số cụ thể, không để trống' })}
-        {fieldErr('fee') ? <div className="field-err" id="fee-msg">{err.fee}</div> : fee >= 50000 ? <div className="field-ok">= {fmtNum(fee)}đ cho gói 2–3 video</div> : <div className="hint">Bắt buộc nhập con số cụ thể, không để trống — hoặc chọn nhanh:</div>}
-        <div className="row wrap" style={{ gap: 6, marginTop: 8 }}>
-          {FEE_CHIPS.map(([v, lbl]) => (
-            <button key={v} type="button" className={`chip${fee === v ? ' on' : ''}`}
-              onClick={() => { setF(p => ({ ...p, fee: v.toLocaleString('vi-VN') + 'đ' })); setTouched(t => ({ ...t, fee: 1 })); setErr(validate({ ...f, fee: String(v) })); }}>
-              {lbl}
-            </button>
-          ))}
-        </div>
       </div>
       <input tabIndex={-1} autoComplete="off" value={f.website} onChange={set('website')} style={{ position: 'absolute', left: -9999, width: 1, height: 1 }} aria-hidden="true" />
       {serverErr && <div className="alert alert-error small" role="alert">⚠ {serverErr}</div>}
-      <button type="submit" className="btn-cta" disabled={loading}>{loading ? 'Đang giữ slot cho bạn…' : 'Đăng Ký Nhận Sample & Giữ Slot Ngay 🚀'}</button>
+      <label className="small" style={{ display: 'flex', gap: 8, alignItems: 'flex-start', lineHeight: 1.5 }}>
+        <input ref={refs.agree} type="checkbox" checked={f.agree} onChange={e => { const v = e.target.checked; setF(p => ({ ...p, agree: v })); setErr(x => ({ ...x, agree: v ? undefined : x.agree })); }} aria-invalid={!!fieldErr('agree')} style={{ marginTop: 3 }} />
+        <span>Mình đồng ý để KOL Hub dùng SĐT/Zalo và link kênh để liên hệ, gửi sample và ghép chiến dịch (có thể chia sẻ cho brand liên quan). Xoá dữ liệu bất cứ lúc nào bằng cách nhắn team (Nghị định 13/2023).</span>
+      </label>
+      {fieldErr('agree') && <div className="field-err">{err.agree}</div>}
+      <button type="submit" className="btn-cta" disabled={loading}>{loading ? 'Đang gửi hồ sơ…' : 'Đăng ký nhận sample →'}</button>
       <div className="xs muted" style={{ textAlign: 'center', lineHeight: 1.5 }}>
-        ⏱ Chỉ mất 30 giây · Bằng việc đăng ký, bạn đồng ý để KOL Hub dùng thông tin trên để liên hệ hợp tác (Nghị định 13/2023). Có thể yêu cầu xoá bất cứ lúc nào.
+        30 giây · Team nhắn Zalo trong 24h · Không cần mật khẩu · Sample gửi khi hồ sơ được duyệt
       </div>
     </form>
   );
@@ -196,7 +219,7 @@ function QuickSuccess({ res }) {
       <p style={{ color: 'var(--ink-2)', fontSize: 15, lineHeight: 1.6 }}>Team KOL Hub đã ghi nhận và sẽ liên hệ qua <b>Zalo</b> cho bạn trong vòng <b>24h</b> tới.</p>
       <div className="card" style={{ textAlign: 'left', padding: 14, background: 'var(--brand-50)', borderColor: 'var(--brand-100)' }}>
         <div className="small bold">⚡ Muốn được duyệt ưu tiên?</div>
-        <div className="xs muted" style={{ margin: '4px 0 10px' }}>Bổ sung lượt xem trung bình, lĩnh vực và tỉnh/thành nhận sample (30 giây) — hồ sơ đủ số liệu được duyệt tự động.</div>
+        <div className="xs muted" style={{ margin: '4px 0 10px' }}>Bổ sung lượt xem trung bình, lĩnh vực và tỉnh/thành nhận sample (30 giây) — hồ sơ đủ số liệu được xét nhanh hơn (đăng ký không đảm bảo nhận sample).</div>
         <a className="btn btn-primary btn-block" href={portal}>Hoàn thiện hồ sơ →</a>
       </div>
       <div className="xs muted">Lưu link theo dõi đơn sample của bạn: <a className="link" href={portal}>{portal.replace(/^https?:\/\//, '')}</a></div>
@@ -207,16 +230,16 @@ function QuickSuccess({ res }) {
 const TRUST = [
   ['🛡️', 'Không cần mật khẩu / Không liên kết tài khoản độc hại'],
   ['📦', 'Giao sample tận nơi hoàn toàn miễn phí'],
-  ['🚀', 'Cam kết hỗ trợ đẩy Ads tối đa cho video đạt chuẩn'],
+  ['🚀', 'Video đạt chuẩn có cơ hội được brand chạy Spark Ads (tuỳ brand duyệt)'],
 ];
 
 const FAQ = [
-  ['Có mất phí gì không?', 'Không. Sample được giao tận nhà miễn phí, không cọc, không phí ẩn. Bạn không phải trả bất kỳ khoản nào.'],
+  ['Có mất phí gì không?', 'Sample miễn phí và không thu phí creator. Nếu nhận booking có phí, khoản thanh toán chịu khấu trừ thuế TNCN theo quy định — team nói rõ trước khi bạn đồng ý.'],
   ['Cần bao nhiêu follower?', 'Không yêu cầu follower lớn. Team ưu tiên kênh có tương tác thật (lượt xem / follower tốt) và nội dung phù hợp sản phẩm.'],
   ['Có phải đưa mật khẩu hay đăng nhập TikTok không?', 'Không bao giờ. Bạn chỉ gửi link kênh công khai. KOL Hub không yêu cầu mật khẩu, không liên kết hay cấp quyền tài khoản.'],
-  ['Booking fee để làm gì?', 'Là mức bạn mong muốn cho gói 2–3 video. Team dùng con số này để ghép chiến dịch có ngân sách phù hợp — bạn vẫn nhận, trả giá hoặc từ chối từng offer.'],
+  ['Mình không có giá cast thì sao?', 'Chọn "Free cast": nhận sample miễn phí + hoa hồng theo đơn, không cần nhập giá. Nếu chọn "Có booking fee", đây là mức bạn mong muốn cho gói 2–3 video. Team dùng con số này để ghép chiến dịch có ngân sách phù hợp — bạn vẫn nhận, trả giá hoặc từ chối từng offer.'],
   ['Khi nào nhận được sample?', 'Team liên hệ qua Zalo trong 24h để xác nhận địa chỉ. Sample được gửi khi hồ sơ được duyệt; bạn theo dõi mã vận đơn ngay trên link cá nhân.'],
-  ['"Đẩy Ads" là gì?', 'Video đạt chuẩn (đúng brief, đăng đúng hạn) được brand chạy quảng cáo bằng Spark Ads / GMV Max — kênh bạn có thêm lượt xem và đơn hàng.'],
+  ['"Đẩy Ads" là gì?', 'Video đạt chuẩn (đúng brief, đăng đúng hạn) có thể được brand chạy quảng cáo bằng Spark Ads / GMV Max. Quyết định chạy Ads thuộc về brand, không đảm bảo.'],
 ];
 
 export default function Home() {
@@ -260,15 +283,15 @@ export default function Home() {
     <>
       <Head>
         <title>Nhận Sample Miễn Phí & Đẩy Ads cho kênh TikTok · KOL Hub</title>
-        <meta name="description" content="Không yêu cầu follower lớn — ưu tiên creator có tương tác thật. Giao sample tận nhà 100%, không cọc phí ẩn. Đăng ký 30 giây." />
-        <meta property="og:title" content="Nhận Sample Miễn Phí & Đẩy Ads Độc Quyền Cho Kênh TikTok Của Bạn" />
-        <meta property="og:description" content="Giao tận nhà 100%, không cọc phí ẩn. Đăng ký 30 giây — team liên hệ Zalo trong 24h." />
+        <meta name="description" content="Không yêu cầu follower lớn — ưu tiên creator có tương tác thật. Giao sample tận nhà, không thu phí creator. Đăng ký 30 giây." />
+        <meta property="og:title" content="Nhận Sample Miễn Phí & Cơ Hội Được Brand Đẩy Ads Cho Video TikTok" />
+        <meta property="og:description" content="Không thu phí creator. Đăng ký 30 giây — team liên hệ Zalo trong 24h." />
       </Head>
       <div className="hero" style={{ minHeight: '100vh' }}>
         <div className="pub-wrap">
           <nav className="pub-nav">
             <div className="row"><div className="brand-logo">K</div><b>KOL Hub</b></div>
-            <div className="row"><a className="btn btn-sm hide-sm" href="/brands">Dành cho Brand →</a>{!res && <button className="btn btn-primary btn-sm" onClick={toForm}>Giữ slot</button>}</div>
+            <div className="row"><a className="btn btn-sm hide-sm" href="/brands">Dành cho Brand →</a>{!res && <button className="btn btn-primary btn-sm" onClick={toForm}>Đăng ký</button>}</div>
           </nav>
 
           <section className="hero-grid hero-grid-form">
@@ -276,12 +299,12 @@ export default function Home() {
               {slots && (
                 <div className="scarcity" role="status">
                   {slots.left > 0
-                    ? <>⚡ Chỉ còn đúng <b className="tnum">{fmtNum(slots.left)}</b> slot nhận sample tháng này — Đóng đơn khi đủ số lượng.</>
-                    : <>⚡ Đã kín slot sample tháng này — Đăng ký ngay để vào danh sách ưu tiên tháng sau.</>}
+                    ? <>⚡ Chỉ còn đúng <b className="tnum">{fmtNum(slots.left)}</b> slot nhận sample tháng này (cập nhật theo kho sample thực tế).</>
+                    : <>⚡ Đã hết slot sample tháng này — đăng ký để vào danh sách ưu tiên tháng sau.</>}
                 </div>
               )}
-              <h1 className="hero-h1">Nhận Sample Miễn Phí &amp; <em>Đẩy Ads Độc Quyền</em> Cho Kênh TikTok Của Bạn</h1>
-              <p className="hero-sub">Không yêu cầu follower lớn — Ưu tiên creator có tương tác thật. Giao tận nhà 100%, không cọc phí ẩn.</p>
+              <h1 className="hero-h1">Nhận Sample Miễn Phí &amp; <em>Cơ Hội Được Brand Đẩy Ads</em> Cho Video TikTok</h1>
+              <p className="hero-sub">Kênh nhỏ vẫn nhận được — ưu tiên creator có tương tác thật. Không thu phí creator, không cần đăng nhập TikTok. Video không ra đơn: không phạt.</p>
               <div className="hero-points">
                 {['Đăng ký 30 giây, không cần đăng nhập', 'Team liên hệ Zalo trong 24h', 'Video đạt chuẩn được đẩy Ads'].map(t => <div key={t}>✓ {t}</div>)}
               </div>
@@ -339,7 +362,7 @@ export default function Home() {
                       <span className="xs muted">{c.end_date ? `Hạn ${fmtDate(c.end_date)}` : ''}</span>
                       <div className="row" style={{ gap: 6 }}>
                         <button className="btn btn-sm" onClick={() => setBrief(c)}>Xem brief</button>
-                        <button className="btn btn-primary btn-sm" disabled={c.slots_left <= 0} onClick={toForm}>Giữ slot</button>
+                        <button className="btn btn-primary btn-sm" disabled={c.slots_left <= 0} onClick={toForm}>Đăng ký</button>
                       </div>
                     </div>
                   </div>
@@ -364,8 +387,8 @@ export default function Home() {
             <section style={{ paddingBottom: 90 }}>
               <div className="card" style={{ textAlign: 'center', padding: 30, background: 'linear-gradient(135deg,#0b8a5f,#0e9f6e 60%,#34c38f)', color: '#fff', border: 'none' }}>
                 <h2 style={{ fontSize: 24, fontWeight: 900 }}>{slots && slots.left > 0 ? `Còn ${fmtNum(slots.left)} slot sample tháng này` : 'Vào danh sách ưu tiên tháng sau'}</h2>
-                <p style={{ opacity: .9, margin: '6px 0 16px' }}>Miễn phí · Giao tận nhà · Không cọc phí ẩn</p>
-                <button className="btn btn-lg" style={{ color: 'var(--brand-700)', fontWeight: 800 }} onClick={toForm}>Đăng Ký Nhận Sample & Giữ Slot Ngay 🚀</button>
+                <p style={{ opacity: .9, margin: '6px 0 16px' }}>Sample miễn phí · Giao tận nhà · Không thu phí creator</p>
+                <button className="btn btn-lg" style={{ color: 'var(--brand-700)', fontWeight: 800 }} onClick={toForm}>Đăng ký nhận sample →</button>
               </div>
             </section>
           )}
@@ -374,7 +397,7 @@ export default function Home() {
 
       {!res && !formVisible && (
         <div className="sticky-cta">
-          <button className="btn-cta" onClick={toForm}>Đăng Ký Nhận Sample & Giữ Slot Ngay 🚀</button>
+          <button className="btn-cta" onClick={toForm}>Đăng ký nhận sample →</button>
         </div>
       )}
       {brief && <BriefModal c={brief} onClose={() => setBrief(null)} onApply={toForm} />}
