@@ -165,6 +165,7 @@ function QuickForm({ initial, onDone }) {
             <div className="row wrap" style={{ gap: 6, marginTop: 8 }}>
               {FEE_CHIPS.map(([v, lbl]) => (
                 <button key={v} type="button" className={`chip${fee === v ? ' on' : ''}`}
+                  onMouseDown={e => e.preventDefault()} /* giữ focus ở ô fee: tránh blur làm hiện lỗi, đẩy chip xuống và nuốt click */
                   onClick={() => { setF(p => ({ ...p, fee: v.toLocaleString('vi-VN') + 'đ' })); setTouched(t => ({ ...t, fee: 1 })); setErr(validate({ ...f, fee: String(v) })); }}>
                   {lbl}
                 </button>

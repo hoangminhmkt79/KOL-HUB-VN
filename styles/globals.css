@@ -290,6 +290,7 @@ p { margin: 0; }
   .trust-bar { gap: 4px; margin-bottom: 12px; }
   .trust-item { padding: 6px 10px; font-size: 12.5px; }
   .btn-cta { font-size: 15px; padding: 15px 12px; }
+  .pub-wrap { padding-bottom: calc(92px + env(safe-area-inset-bottom)); } /* chừa chỗ cho .sticky-cta (≈ chiều cao, đo lại nếu đổi padding) */
   .sticky-cta { display: block; position: fixed; left: 0; right: 0; bottom: 0; z-index: 90; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: rgba(255,255,255,.96); border-top: 1px solid var(--line); backdrop-filter: blur(6px); }
   .hero-grid-form { gap: 20px; padding-top: 6px; }
   .form-card { padding: 16px; }
