@@ -340,7 +340,7 @@ export default function Portal() {
             <div className="small muted">Xin chào</div>
             <h1 style={{ fontSize: 24, fontWeight: 900 }}>{c.name}</h1>
             <div className="small muted">{c.handle && `@${c.handle} · `}{fmtNum(c.followers)} followers · score {Number(c.score || 0).toFixed(2)}{data.tier && TIERS[data.tier] ? ` · hạng ${TIERS[data.tier].l}` : ''}</div>
-            {['applied', 'pending'].includes(c.status) && <div className="alert alert-info" style={{ marginTop: 12 }}>⏳ Hồ sơ đang được xem xét (24–48h). Trong lúc chờ, hãy cập nhật địa chỉ nhận mẫu bên dưới.</div>}
+            {['applied', 'pending'].includes(c.status) && <div className="alert alert-info" style={{ marginTop: 12 }}>⏳ Team sẽ nhắn Zalo cho bạn trong vòng 24h. Trong lúc chờ, hãy cập nhật địa chỉ nhận mẫu bên dưới.</div>}
             {c.status === 'rejected' && <div className="alert alert-error" style={{ marginTop: 12 }}>Hồ sơ chưa phù hợp đợt này. Cải thiện tỉ lệ xem và đăng ký lại sau 30 ngày nhé.</div>}
             {c.promo_code && <div className="alert alert-ok" style={{ marginTop: 12 }}>🎟 Mã giảm giá của bạn: <b>{c.promo_code}</b></div>}
             {waiting > 0 && <a href="#offers" className="alert alert-ok" style={{ marginTop: 12, textDecoration: 'none' }}>💌 Bạn có <b>{waiting} offer</b> đang chờ trả lời →</a>}

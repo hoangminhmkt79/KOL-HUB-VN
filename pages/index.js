@@ -89,7 +89,7 @@ function validate(f) {
   const fl = parseMoney(f.followers);
   if (!(fl > 0)) e.followers = 'Nhập số follower (VD: 5000 hoặc 5k).';
   if (!f.agree) e.agree = 'Tick đồng ý để team liên hệ bạn qua Zalo.';
-  if (f.cast === 'paid' && !(parseMoney(f.fee) >= 50000)) e.fee = 'Nhập mức bạn muốn (VD: 500.000đ) — hoặc chọn "Free cast".';
+  if (f.cast === 'paid' && !(parseMoney(f.fee) >= 50000)) e.fee = 'Booking fee tối thiểu 50.000đ cho gói 2–3 video (VD: 500.000đ) — hoặc chọn "Free cast".';
   return e;
 }
 
@@ -144,7 +144,7 @@ function QuickForm({ initial, onDone }) {
 
   return (
     <form onSubmit={submit} noValidate className="stack" style={{ gap: 14 }}>
-      <div className="xs muted" aria-live="polite">{filled >= 4 ? 'Sắp xong — còn tick đồng ý rồi gửi!' : `Còn ${4 - filled} ô nữa`}<div style={{ height: 4, borderRadius: 4, background: 'rgba(0,0,0,.08)', marginTop: 4 }}><div style={{ height: 4, borderRadius: 4, background: 'var(--brand-600,#e0603a)', width: `${filled * 25}%`, transition: 'width .2s' }} /></div></div>
+      <div className="xs muted" aria-live="polite">{filled >= 4 ? (f.agree ? 'Sẵn sàng gửi hồ sơ ✓' : 'Sắp xong — còn tick đồng ý rồi gửi!') : `Đã điền ${filled}/4 thông tin`}<div style={{ height: 4, borderRadius: 4, background: 'rgba(0,0,0,.08)', marginTop: 4 }}><div style={{ height: 4, borderRadius: 4, background: 'var(--brand-600,#e0603a)', width: `${filled * 25}%`, transition: 'width .2s' }} /></div></div>
       <div>
         <div className="label" id="cast-l">Bạn muốn nhận gì?</div>
         <div className="cast-opts" role="radiogroup" aria-labelledby="cast-l">
