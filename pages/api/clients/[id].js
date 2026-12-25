@@ -1,5 +1,5 @@
 import { query, tx } from '../../../lib/db';
-import { route, bad, notFound, toId } from '../../../lib/http';
+import { route, bad, notFound, toId, toDate } from '../../../lib/http';
 import { getRules } from '../../../lib/settings';
 import { REQUEST_STATUS, REQUEST_STATUS_KEYS, outreachDrafts, serviceLabel } from '../../../lib/clientOffer';
 import { genCode } from '../../../lib/fb';
@@ -53,7 +53,7 @@ async function update(req) {
     if (['won', 'lost'].includes(b.status)) put('next_action_at', null);
   }
   if (b.lost_reason !== undefined) put('lost_reason', String(b.lost_reason).slice(0, 500));
-  if (b.next_action_at !== undefined) { put('next_action_at', b.next_action_at ? new Date(b.next_action_at) : null); notes.push(`hẹn ${b.next_action_at ? new Date(b.next_action_at).toLocaleDateString('vi-VN') : '—'}`); }
+  if (b.next_action_at !== undefined) { put('next_action_at', toDate(b.next_action_at, 'Ngày hẹn')); notes.push(`hẹn ${b.next_action_at ? new Date(b.next_action_at).toLocaleDateString('vi-VN') : '—'}`); }
   if (b.internal_notes !== undefined) put('internal_notes', String(b.internal_notes).slice(0, 5000));
   if (b.deal_value !== undefined) { put('deal_value', Math.max(0, Math.round(Number(b.deal_value) || 0))); notes.push(`giá trị deal ${Math.round(Number(b.deal_value) || 0).toLocaleString('vi-VN')}đ`); }
   // Câu trả lời bộ câu hỏi audit (merge theo key)

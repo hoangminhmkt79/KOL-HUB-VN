@@ -131,6 +131,16 @@ CREATE UNIQUE INDEX IF NOT EXISTS videos_url_uq ON videos(url);
 CREATE INDEX IF NOT EXISTS videos_creator_idx ON videos(creator_id);
 CREATE INDEX IF NOT EXISTS videos_vid_idx ON videos(video_id);
 
+-- Snapshot số liệu video theo ngày (giờ VN): giá trị LUỸ KẾ trọn đời của video tính đến hết stat_date
+CREATE TABLE IF NOT EXISTS video_stats (
+  video_id      INTEGER REFERENCES videos(id) ON DELETE CASCADE,
+  stat_date     DATE,
+  views         BIGINT NOT NULL DEFAULT 0,
+  orders        INTEGER NOT NULL DEFAULT 0,
+  gmv           NUMERIC(14,0) NOT NULL DEFAULT 0,
+  PRIMARY KEY (video_id, stat_date)
+);
+
 -- Nhật ký mọi hành động tự động / thủ công
 CREATE TABLE IF NOT EXISTS events (
   id            SERIAL PRIMARY KEY,
@@ -376,6 +386,42 @@ ALTER TABLE creators ADD COLUMN IF NOT EXISTS utm JSONB NOT NULL DEFAULT '{}'::j
 ALTER TABLE videos ADD COLUMN IF NOT EXISTS deal_id INTEGER REFERENCES deals(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS videos_deal_idx ON videos(deal_id);
 
+-- Đếm giới hạn tần suất (đăng nhập, form công khai)
+CREATE TABLE IF NOT EXISTS rate_limits (
+  key       VARCHAR(100) PRIMARY KEY,
+  n         INTEGER NOT NULL DEFAULT 0,
+  reset_at  TIMESTAMPTZ NOT NULL
+);
+
+-- Forecast: target theo kỳ (tháng / khoảng ngày) và chiến dịch; NULL = không đặt target
+CREATE TABLE IF NOT EXISTS forecasts (
+  id            SERIAL PRIMARY KEY,
+  campaign_id   INTEGER REFERENCES campaigns(id) ON DELETE CASCADE,
+  period_start  DATE NOT NULL,
+  period_end    DATE NOT NULL CHECK (period_end >= period_start),
+  samples       NUMERIC(16,0),
+  videos        NUMERIC(16,0),
+  views         NUMERIC(16,0),
+  orders        NUMERIC(16,0),
+  gmv           NUMERIC(16,0),
+  sample_cost   NUMERIC(16,0),
+  fee_cost      NUMERIC(16,0),
+  commission    NUMERIC(16,0),
+  note          TEXT NOT NULL DEFAULT '',
+  created_at    TIMESTAMPTZ DEFAULT NOW(),
+  updated_at    TIMESTAMPTZ DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS forecasts_scope_uq ON forecasts((COALESCE(campaign_id,0)), period_start, period_end);
+
 -- Backfill cho creator cũ
 UPDATE creators SET portal_token = md5(random()::text || clock_timestamp()::text || id::text) WHERE portal_token IS NULL;
 UPDATE creators SET ref_code = UPPER(SUBSTR(md5(random()::text || id::text), 1, 7)) WHERE ref_code IS NULL;
+
+-- Hình thức cast: 'free' | 'paid' | '' (chưa khai). Backfill chỉ điền dòng còn trống, chạy lại an toàn.
+ALTER TABLE creators ADD COLUMN IF NOT EXISTS cast_mode VARCHAR(10) NOT NULL DEFAULT '';
+UPDATE creators c SET cast_mode='paid' FROM rate_cards r
+ WHERE r.creator_id=c.id AND c.cast_mode=''
+   AND (COALESCE(r.package_fee,0) > 0 OR COALESCE(r.video_fee,0) > 0 OR COALESCE(r.live_hour_fee,0) > 0);
+UPDATE creators c SET cast_mode='free' FROM rate_cards r
+ WHERE r.creator_id=c.id AND c.cast_mode='' AND r.accepts_barter AND POSITION('fee' IN r.deal_types) = 0
+   AND COALESCE(r.package_fee,0) = 0 AND COALESCE(r.video_fee,0) = 0 AND COALESCE(r.live_hour_fee,0) = 0;

@@ -1,5 +1,5 @@
 import { query, tx } from '../../../lib/db';
-import { route, bad, toInt } from '../../../lib/http';
+import { route, bad, toInt, HttpError } from '../../../lib/http';
 import { randomToken, randomCode } from '../../../lib/auth';
 import { engagementScore, potentialOf } from '../../../lib/scoring';
 import { getRules } from '../../../lib/settings';
@@ -11,6 +11,7 @@ import { creatorTier } from '../../../lib/pricing';
 import { healthSql, nextAction, HEALTH_FORMULA } from '../../../lib/creatorIntel';
 import { parseRateCard, saveRateCard } from '../../../lib/rateCard';
 import { resolveAcq } from '../../../lib/attribution';
+import { rateLimit } from '../../../lib/rateLimit';
 
 const PAGE_SIZE = 20;
 const SORTS = {
@@ -74,6 +75,9 @@ async function list(req) {
   if (ct && ct !== 'all') add('c.content_type=?', ct);
   if (potential && potential !== 'all') add('c.potential=?', potential);
   if (source && source !== 'all') add('c.source=?', source);
+  const cast = req.query.cast;
+  if (cast === 'free' || cast === 'paid') add('c.cast_mode=?', cast);
+  if (cast === 'unknown') where.push(`c.cast_mode=''`);
   const FR = { lt1k: [0, 1000], '1k_10k': [1000, 10000], '10k_50k': [10000, 50000], '50k_100k': [50000, 100000], gt100k: [100000, 1e12] };
   if (FR[req.query.followers]) { const [lo, hi] = FR[req.query.followers]; p.push(lo, hi); where.push(`c.followers >= $${p.length - 1} AND c.followers < $${p.length}`); }
   if (tier === 'seed') where.push('c.gmv <= 0');
@@ -103,6 +107,7 @@ async function list(req) {
 async function create(req, res) {
   const b = req.body || {};
   if (b.website) return { success: true }; // honeypot chống bot
+  await rateLimit(req, 'signup', 20, 600);
   // quick = form 4 trường trên landing (tên, Zalo, link TikTok, booking fee gói 2–3 video).
   // Số liệu kênh bổ sung sau trong portal → lúc đó mới tự chấm điểm.
   const quick = b.quick === true;
@@ -146,7 +151,7 @@ async function create(req, res) {
   const handle = handleFromLink(link);
   const dupe = await query(
     `SELECT id, status, source FROM creators
-     WHERE (phone<>'' AND phone=$1) OR ($2<>'' AND LOWER(handle)=$2) OR ($3<>'' AND LOWER(email)=LOWER($3)) LIMIT 1`,
+     WHERE ($1<>'' AND RIGHT(regexp_replace(phone,'\\D','','g'),9)=RIGHT(regexp_replace($1,'\\D','','g'),9)) OR ($2<>'' AND LOWER(handle)=$2) OR ($3<>'' AND LOWER(email)=LOWER($3)) LIMIT 2`,
     [phone, handle, email]
   );
   const score = engagementScore(followers, avg_views);
@@ -157,9 +162,11 @@ async function create(req, res) {
     score, potential: potentialOf(score),
   };
 
-  // Creator được mời (prospect) quay lại điền form → cập nhật hồ sơ thay vì báo trùng
-  if (dupe.rows.length && dupe.rows[0].source !== 'invite') {
-    return res.status(409).json({ error: 'Số Zalo hoặc kênh TikTok này đã đăng ký rồi — team sẽ liên hệ bạn qua Zalo. Nếu cần gấp, nhắn lại cho team nhé!' });
+  // Creator được mời (prospect) quay lại điền form → cập nhật hồ sơ thay vì báo trùng.
+  // Chỉ gộp khi đúng 1 hồ sơ khớp và còn "Được mời" — nếu không, người lạ có thể chiếm hồ sơ (và link portal) của creator khác.
+  const DUP_MSG = 'Số Zalo hoặc kênh TikTok này đã đăng ký rồi — team sẽ liên hệ bạn qua Zalo. Nếu cần gấp, nhắn lại cho team nhé!';
+  if (dupe.rows.length && (dupe.rows.length > 1 || dupe.rows[0].source !== 'invite' || dupe.rows[0].status !== 'prospect')) {
+    return res.status(409).json({ error: DUP_MSG });
   }
 
   // Nguồn tuyển: mã bài đăng group FB (?acq= hoặc cookie kol_acq từ /j/[code])
@@ -179,7 +186,7 @@ async function create(req, res) {
   const rules = await getRules();
   // Bước "Mức cast": creator tự khai giá + số video mong muốn (validate trước khi ghi)
   const rateCard = quick
-    ? parseRateCard(freeCast ? { package_videos: '2-3', deal_types: ['barter', 'hybrid'], accepts_barter: true } : { package_fee: packageFee, package_videos: '2-3', deal_types: ['barter', 'hybrid', 'fee'] })
+    ? parseRateCard(freeCast ? { cast_mode: 'free', package_videos: '2-3' } : { cast_mode: 'paid', package_fee: packageFee, package_videos: '2-3', deal_types: ['barter', 'hybrid', 'fee'] })
     : b.rate_card && typeof b.rate_card === 'object' ? parseRateCard(b.rate_card) : null;
   const out = await tx(async db => {
     let referredBy = null;
@@ -193,10 +200,11 @@ async function create(req, res) {
       const r = await db.query(
         `UPDATE creators SET ${cols.map((k, i) => `${k}=$${i + 1}`).join(',')}, status='applied', source='invite_accepted',
            consent_at=NOW(), acq_code=COALESCE($${cols.length + 2}, acq_code), updated_at=NOW()
-         WHERE id=$${cols.length + 1} RETURNING *`,
+         WHERE id=$${cols.length + 1} AND source='invite' AND status='prospect' RETURNING *`,
         [...cols.map(k => fields[k]), dupe.rows[0].id, acq]
       );
       row = r.rows[0];
+      if (!row) throw new HttpError(409, DUP_MSG);
     } else {
       const all = { ...fields, portal_token: randomToken(), ref_code: randomCode(), referred_by: referredBy,
         source: acqSource || (referredBy ? 'referral' : 'form'), acq_code: acq, utm: JSON.stringify(utm), consent_at: new Date(), status: 'applied' };
@@ -223,7 +231,7 @@ async function create(req, res) {
     return row;
   });
 
-  notifyTeam(`🆕 Creator đăng ký${quick ? ' nhanh' : ''}: ${name}${handle ? ` @${handle}` : ''}${quick ? (freeCast ? ' · 🎁 Free cast' : ` · booking ${packageFee.toLocaleString('vi-VN')}đ/gói 2–3 video`) : ''}`).catch(() => {});
+  await notifyTeam(`🆕 Creator đăng ký${quick ? ' nhanh' : ''}: ${name}${handle ? ` @${handle}` : ''}${quick ? (freeCast ? ' · 🎁 Free cast' : ` · booking ${packageFee.toLocaleString('vi-VN')}đ/gói 2–3 video`) : ''}`).catch(() => {});
   return res.status(201).json({ success: true, portal_token: out.portal_token, ref_code: out.ref_code, status: out.status, score, quick });
 }
 
