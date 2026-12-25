@@ -1,14 +1,16 @@
 import { useState } from 'react';
-import { api, useLoad, Avatar, Badge, CreatorStatus, SampleStatus, VideoStatus, Drawer, Field, downloadCsv, copy } from '../ui';
+import { api, useLoad, Avatar, Badge, CreatorStatus, SampleStatus, VideoStatus, Drawer, Modal, Field, downloadCsv, copy } from '../ui';
+import CastBadge from '../CastBadge';
+import { castLabel } from '../../lib/cast';
 import {
   CREATOR_STATUS, CREATOR_STATUS_KEYS, NICHES, TIERS, nicheLabel, gmvLabel,
-  fmtNum, fmtMoney, fmtDate, fmtDateTime, trackingUrl,
+  fmtNum, fmtMoney, fmtDate, fmtDateTime, trackingUrl, parseMoney,
 } from '../../lib/constants';
 
 const scoreTone = s => (s >= 0.3 ? 'green' : s >= 0.15 ? 'amber' : 'red');
 const profileUrl = l => (l ? (l.startsWith('http') ? l : 'https://' + l) : '#');
 
-const SOURCES = [['all', 'Mọi nguồn'], ['form', 'Tự đăng ký'], ['fb_group', 'Group FB'], ['referral', 'Giới thiệu'], ['invite', 'Được mời'], ['invite_accepted', 'Mời → đã điền'], ['zalo', 'Zalo'], ['tiktok', 'TikTok'], ['fanpage', 'Fanpage'], ['threads', 'Threads/IG'], ['email', 'Email/DM'], ['other', 'Nguồn khác']];
+const SOURCES = [['all', 'Mọi nguồn'], ['form', 'Tự đăng ký'], ['fb_group', 'Group FB'], ['referral', 'Giới thiệu'], ['invite', 'Được mời'], ['invite_accepted', 'Mời → đã điền'], ['zalo', 'Zalo'], ['tiktok', 'TikTok'], ['fanpage', 'Fanpage'], ['threads', 'Threads/IG'], ['email', 'Email/DM'], ['admin', 'Admin thêm'], ['other', 'Nguồn khác']];
 const SOURCE_L = Object.fromEntries(SOURCES);
 const healthTone = h => (h >= 70 ? 'green' : h >= 45 ? 'amber' : 'red');
 const ago = d => {
@@ -17,11 +19,12 @@ const ago = d => {
   return days <= 0 ? 'hôm nay' : days === 1 ? 'hôm qua' : `${days} ngày trước`;
 };
 
-export default function Creators({ openCreator, initial = {}, toast, go }) {
-  const [f, setF] = useState({ segment: initial.segment || '', status: initial.status || 'all', niche: 'all', ct: 'all', source: 'all', tier: 'all', followers: 'all', sort: 'health', search: '', page: 1 });
+export default function Creators({ openCreator, initial = {}, toast, go, refresh = 0 }) {
+  const [f, setF] = useState({ segment: initial.segment || '', status: initial.status || 'all', niche: 'all', ct: 'all', source: 'all', tier: 'all', followers: 'all', cast: 'all', sort: 'health', search: '', page: 1 });
+  const [adding, setAdding] = useState(false);
   const set = (k, v) => setF(p => ({ ...p, [k]: v, page: k === 'page' ? v : 1 }));
   const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v !== '' && v !== 'all')).toString();
-  const { data, loading, error, reload } = useLoad(() => api('/api/creators?' + qs), [qs]);
+  const { data, loading, error, reload } = useLoad(() => api('/api/creators?' + qs), [qs, refresh]);
   const [busy, setBusy] = useState(null);
   const [sel, setSel] = useState([]);
 
@@ -56,8 +59,8 @@ export default function Creators({ openCreator, initial = {}, toast, go }) {
       const q = new URLSearchParams(Object.entries({ ...f, page: '' }).filter(([, v]) => v !== '' && v !== 'all'));
       q.set('export', '1');
       const d = await api('/api/creators?' + q.toString());
-      const rows = d.creators.map(c => [c.name, c.handle, c.phone, c.email, SOURCE_L[c.source] || c.source, c.platform, nicheLabel(c.niche), c.followers, c.avg_views, c.score, TIERS[c.tier]?.l, c.health, c.gmv, c.gpv ?? '', c.on_time_rate == null ? '' : Math.round(c.on_time_rate * 100) + '%', c.sample_count, c.video_count, c.active_deals, c.booked_fee, c.ask_fee ?? '', c.ask_package ?? '', c.ask_videos ?? '', c.next_action?.l || '', c.status, c.address, c.ship_address, fmtDate(c.applied_at), fmtDate(c.last_activity)]);
-      downloadCsv(`kol-${new Date().toISOString().slice(0, 10)}.csv`, ['Tên', 'Handle', 'SĐT', 'Email', 'Nguồn', 'Nền tảng', 'Lĩnh vực', 'Followers', 'Avg views', 'Score', 'Tier', 'Sức khoẻ', 'GMV', 'GMV/view', 'Đúng hạn', 'Số mẫu', 'Số video', 'Deal đang chạy', 'Phí đã chốt', 'Giá mong muốn/video', 'Booking gói 2–3 video', 'Video mong muốn/tháng', 'Việc tiếp theo', 'Status', 'Tỉnh', 'Địa chỉ nhận', 'Ngày ĐK', 'Hoạt động cuối'], rows);
+      const rows = d.creators.map(c => [c.name, c.handle, c.phone, c.email, SOURCE_L[c.source] || c.source, c.platform, nicheLabel(c.niche), c.followers, c.avg_views, c.score, TIERS[c.tier]?.l, c.health, c.gmv, c.gpv ?? '', c.on_time_rate == null ? '' : Math.round(c.on_time_rate * 100) + '%', c.sample_count, c.video_count, c.active_deals, c.booked_fee, castLabel(c.cast_mode), c.ask_fee ?? '', c.ask_package ?? '', c.ask_videos ?? '', c.next_action?.l || '', c.status, c.address, c.ship_address, fmtDate(c.applied_at), fmtDate(c.last_activity)]);
+      downloadCsv(`kol-${new Date().toISOString().slice(0, 10)}.csv`, ['Tên', 'Handle', 'SĐT', 'Email', 'Nguồn', 'Nền tảng', 'Lĩnh vực', 'Followers', 'Avg views', 'Score', 'Tier', 'Sức khoẻ', 'GMV', 'GMV/view', 'Đúng hạn', 'Số mẫu', 'Số video', 'Deal đang chạy', 'Phí đã chốt', 'Cast', 'Giá mong muốn/video', 'Booking gói 2–3 video', 'Video mong muốn/tháng', 'Việc tiếp theo', 'Status', 'Tỉnh', 'Địa chỉ nhận', 'Ngày ĐK', 'Hoạt động cuối'], rows);
       toast(`Đã xuất ${rows.length} creator`);
     } catch (e) { toast(e.message); }
   };
@@ -69,7 +72,7 @@ export default function Creators({ openCreator, initial = {}, toast, go }) {
     <div className="stack" style={{ gap: 14 }}>
       <div className="page-head">
         <div><h1 className="section-title">Bảng KOL</h1><div className="small muted">{data ? `${fmtNum(data.total)} hồ sơ` : '…'} · sắp theo điểm sức khoẻ, mỗi dòng có gợi ý việc tiếp theo</div></div>
-        <div className="row"><button className="btn" onClick={exportAll}>⬇ Export tất cả (theo bộ lọc)</button><a className="btn" href="/" target="_blank" rel="noreferrer">Trang đăng ký ↗</a></div>
+        <div className="row wrap"><button className="btn btn-primary" onClick={() => setAdding(true)}>＋ Thêm creator</button><button className="btn" onClick={exportAll}>⬇ Export tất cả (theo bộ lọc)</button><a className="btn" href="/" target="_blank" rel="noreferrer">Trang đăng ký ↗</a></div>
       </div>
 
       <div className="tabs">
@@ -80,6 +83,9 @@ export default function Creators({ openCreator, initial = {}, toast, go }) {
         <input className="input input-sm" style={{ width: 200 }} placeholder="Tìm tên, @handle, SĐT…" value={f.search} onChange={e => set('search', e.target.value)} />
         <select className="select input-sm" style={{ width: 'auto' }} value={f.status} onChange={e => set('status', e.target.value)}>
           <option value="all">Mọi trạng thái</option>{CREATOR_STATUS_KEYS.map(s => <option key={s} value={s}>{CREATOR_STATUS[s].l}</option>)}
+        </select>
+        <select className="select input-sm" style={{ width: 'auto' }} aria-label="Lọc theo cast" value={f.cast} onChange={e => set('cast', e.target.value)}>
+          <option value="all">Mọi loại cast</option>{[['free', 'free'], ['paid', 'paid'], ['unknown', '']].map(([v, m]) => <option key={v} value={v}>{castLabel(m)}</option>)}
         </select>
         <select className="select input-sm" style={{ width: 'auto' }} value={f.tier} onChange={e => set('tier', e.target.value)}>
           <option value="all">Mọi tier</option>{Object.entries(TIERS).map(([k, t]) => <option key={k} value={k}>{t.l}</option>)}
@@ -115,7 +121,7 @@ export default function Creators({ openCreator, initial = {}, toast, go }) {
           <table className="table kol-table">
             <thead><tr>
               <th style={{ width: 32 }}><input type="checkbox" checked={allOn} onChange={() => setSel(allOn ? sel.filter(id => !cs.some(c => c.id === id)) : [...new Set([...sel, ...cs.map(c => c.id)])])} aria-label="Chọn tất cả" /></th>
-              <th>Creator</th><th className="hide-sm">Kênh</th><th title={data?.health_formula}>Sức khoẻ ⓘ</th><th className="hide-sm">Hiệu quả</th><th className="hide-sm">Mức cast</th><th className="hide-sm">Mẫu · Video · Deal</th><th className="hide-sm">Việc tiếp theo</th><th className="hide-sm">Trạng thái</th>
+              <th>Creator</th><th className="hide-sm">Kênh</th><th title={data?.health_formula}>Sức khoẻ ⓘ</th><th className="hide-sm">Hiệu quả</th><th className="hide-sm">Cast</th><th className="hide-sm">Mẫu · Video · Deal</th><th className="hide-sm">Việc tiếp theo</th><th className="hide-sm">Trạng thái</th>
             </tr></thead>
             <tbody>
               {loading && !cs.length ? <tr><td colSpan={9} className="empty">Đang tải…</td></tr> :
@@ -124,7 +130,8 @@ export default function Creators({ openCreator, initial = {}, toast, go }) {
                 const s = Number(c.score) || 0;
                 const a = c.next_action;
                 return (
-                  <tr key={c.id} className="clickable" onClick={() => openCreator(c.id)}>
+                  <tr key={c.id} className="clickable" onClick={() => openCreator(c.id)} tabIndex={0} aria-label={`Mở hồ sơ ${c.name}`}
+                    onKeyDown={e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openCreator(c.id); } }}>
                     <td onClick={e => e.stopPropagation()}><input type="checkbox" checked={sel.includes(c.id)} onChange={() => setSel(p => (p.includes(c.id) ? p.filter(x => x !== c.id) : [...p, c.id]))} aria-label={`Chọn ${c.name}`} /></td>
                     <td>
                       <div className="row" style={{ gap: 9 }}>
@@ -132,6 +139,7 @@ export default function Creators({ openCreator, initial = {}, toast, go }) {
                         <div style={{ minWidth: 0 }}>
                           <div className="bold ellipsis" style={{ maxWidth: 170 }}>{c.name}</div>
                           <div className="xs muted">{SOURCE_L[c.source] || c.source} · {ago(c.last_activity)}</div>
+                          <div className="show-sm" style={{ marginTop: 4, marginRight: 4 }}><CastBadge mode={c.cast_mode} /></div>
                           {c.next_action && <button className={`badge tone-${c.next_action.tone} show-sm`} style={{ border: 'none', marginTop: 4 }} onClick={e => { e.stopPropagation(); runAction(c, c.next_action); }}>{c.next_action.l} →</button>}
                         </div>
                       </div>
@@ -152,7 +160,8 @@ export default function Creators({ openCreator, initial = {}, toast, go }) {
                       <div className="xs muted">{c.gpv != null ? `${fmtNum(c.gpv)}đ/view` : 'chưa có view'}{c.on_time_rate != null ? ` · đúng hạn ${Math.round(c.on_time_rate * 100)}%` : ''}</div>
                     </td>
                     <td className="small tnum hide-sm">
-                      {c.ask_fee != null ? <b>{fmtMoney(c.ask_fee)}đ</b> : c.ask_package != null ? <><b>{fmtMoney(c.ask_package)}đ</b><div className="xs muted">gói 2–3 video</div></> : <span className="muted">{c.ask_types ? '🎁 Free cast' : '—'}</span>}
+                      <CastBadge mode={c.cast_mode} />
+                      {c.cast_mode !== 'free' && (Number(c.ask_package) > 0 ? <div><b>{fmtMoney(c.ask_package)}đ</b> <span className="xs muted">gói 2–3 video</span></div> : Number(c.ask_fee) > 0 ? <div><b>{fmtMoney(c.ask_fee)}đ</b> <span className="xs muted">/ video</span></div> : null)}
                       {c.ask_videos ? <div className="xs muted">{c.ask_videos} video/tháng</div> : null}
                     </td>
                     <td className="small tnum hide-sm">{c.sample_count} · {c.video_count} · {c.active_deals}{c.booked_fee > 0 && <div className="xs muted">phí {fmtMoney(c.booked_fee)}đ</div>}</td>
@@ -184,7 +193,44 @@ export default function Creators({ openCreator, initial = {}, toast, go }) {
         )}
       </div>
       {data?.health_formula && <div className="xs muted">Điểm sức khoẻ = {data.health_formula}</div>}
+      {adding && <AddCreator onClose={() => setAdding(false)} toast={toast} onSaved={id => { setAdding(false); reload(); openCreator(id); }} />}
     </div>
+  );
+}
+
+// ---------- Admin thêm creator thủ công ----------
+function AddCreator({ onClose, onSaved, toast }) {
+  const [f, setF] = useState({ name: '', phone: '', tiktok_link: '', followers: '', niche: 'other', status: 'approved', cast_mode: 'free', package_fee: '' });
+  const [err, setErr] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = k => e => { setF(p => ({ ...p, [k]: e.target.value })); setErr(''); };
+  const fee = Math.round(parseMoney(f.package_fee)) || 0;
+  const submit = async e => {
+    e.preventDefault();
+    setBusy(true);
+    try { const r = await api('/api/creators/add', { method: 'POST', body: f }); toast('Đã thêm creator'); onSaved(r.id); }
+    catch (x) { setErr(x.message); setBusy(false); }
+  };
+  return (
+    <Modal onClose={onClose} title="Thêm creator">
+      <form className="stack" onSubmit={submit}>
+        <Field label="Họ tên / Nickname *"><input className="input" autoFocus required value={f.name} onChange={set('name')} /></Field>
+        <div className="grid g2" style={{ gap: 10 }}>
+          <Field label="SĐT / Zalo"><input className="input" type="tel" value={f.phone} onChange={set('phone')} /></Field>
+          <Field label="Link TikTok"><input className="input" placeholder="@tenkenh" autoCapitalize="none" value={f.tiktok_link} onChange={set('tiktok_link')} /></Field>
+          <Field label="Followers"><input className="input" placeholder="VD: 5k" value={f.followers} onChange={set('followers')} /></Field>
+          <Field label="Lĩnh vực"><select className="select" value={f.niche} onChange={set('niche')}>{NICHES.map(n => <option key={n.v} value={n.v}>{n.l}</option>)}</select></Field>
+          <Field label="Cast"><select className="select" value={f.cast_mode} onChange={set('cast_mode')}>{['free', 'paid', ''].map(m => <option key={m} value={m}>{castLabel(m)}</option>)}</select></Field>
+          <Field label="Trạng thái"><select className="select" value={f.status} onChange={set('status')}>{['approved', 'pending'].map(s => <option key={s} value={s}>{CREATOR_STATUS[s].l}</option>)}</select></Field>
+        </div>
+        {f.cast_mode === 'paid' && (
+          <Field label="Booking fee gói 2–3 video (VNĐ) *" hint={fee > 0 ? `= ${fmtNum(fee)}đ` : 'VD: 500000 hoặc 500k'}><input className="input" inputMode="numeric" value={f.package_fee} onChange={set('package_fee')} /></Field>
+        )}
+        <div className="hint">Cần ít nhất SĐT hoặc link TikTok.</div>
+        {err && <div className="alert alert-error small" role="alert">⚠ {err}</div>}
+        <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Đang lưu…' : 'Thêm creator'}</button>
+      </form>
+    </Modal>
   );
 }
 
@@ -195,6 +241,7 @@ export function CreatorDrawer({ id, onClose, toast, onChanged }) {
   const [edit, setEdit] = useState({});
   const [video, setVideo] = useState('');
   const [busy, setBusy] = useState(false);
+  const [castEdit, setCastEdit] = useState({});
 
   const run = async (fn, ok) => {
     setBusy(true);
@@ -206,6 +253,13 @@ export function CreatorDrawer({ id, onClose, toast, onChanged }) {
   if (!data) return <Drawer onClose={onClose} title="Đang tải…"><div className="empty">Đang tải…</div></Drawer>;
   const { creator: c, samples, videos, events, referrals, rate_card: rc } = data;
   const portal = typeof window !== 'undefined' ? `${window.location.origin}/portal/${c.portal_token}` : '';
+  const castMode = castEdit.mode ?? c.cast_mode;
+  const castFee = castEdit.fee ?? (rc?.package_fee ?? '');
+  const feeNum = Math.round(parseMoney(castFee)) || 0;
+  const saveCast = () => run(async () => {
+    await api(`/api/creators/${id}`, { method: 'PATCH', body: { cast_mode: castMode, ...(castMode === 'paid' ? { package_fee: feeNum || null } : {}) } });
+    setCastEdit({});
+  }, 'Đã cập nhật cast');
 
   return (
     <Drawer onClose={onClose} title={c.name} sub={`${c.handle ? '@' + c.handle + ' · ' : ''}${c.platform} · ${nicheLabel(c.niche)}`}
@@ -232,10 +286,22 @@ export function CreatorDrawer({ id, onClose, toast, onChanged }) {
         </div>
 
         <div className="card" style={{ padding: 14 }}>
-          <div className="card-title">💵 Mức cast creator đề xuất</div>
+          <div className="card-title">💵 Cast <CastBadge mode={c.cast_mode} /></div>
+          <div className="row wrap" style={{ gap: 6, marginBottom: 10 }} role="radiogroup" aria-label="Hình thức cast">
+            {['free', 'paid'].map(m => <button key={m} type="button" role="radio" aria-checked={castMode === m} className={`chip${castMode === m ? ' on' : ''}`} onClick={() => setCastEdit(p => ({ ...p, mode: m }))}>{castLabel(m)}</button>)}
+          </div>
+          {castMode === 'paid' && (
+            <div style={{ marginBottom: 10 }}>
+              <Field label="Booking fee gói 2–3 video (VNĐ)" hint={feeNum > 0 ? `= ${fmtNum(feeNum)}đ` : 'VD: 500000 hoặc 500k'}>
+                <input className="input input-sm" inputMode="numeric" value={castFee} onChange={e => setCastEdit(p => ({ ...p, fee: e.target.value }))} />
+              </Field>
+            </div>
+          )}
+          {castMode === 'free' && c.cast_mode !== 'free' && <div className="hint" style={{ margin: '0 0 10px' }}>Chuyển sang Free cast sẽ xoá các mức phí creator đã khai.</div>}
+          {(castEdit.mode !== undefined || castEdit.fee !== undefined) && <button className="btn btn-primary btn-sm" style={{ marginBottom: 10 }} disabled={busy || !castMode} onClick={saveCast}>Lưu cast</button>}
           {rc ? (
             <div className="grid g3" style={{ gap: 8 }}>
-              {[['Giá / video', rc.video_fee != null ? fmtMoney(rc.video_fee) + 'đ' : rc.package_fee != null ? '—' : 'Barter'], ['Booking gói 2–3 video', rc.package_fee != null ? fmtMoney(rc.package_fee) + 'đ' : '—'], ['Video / tháng', rc.videos_per_month ?? '—'], ['% hoa hồng', rc.commission_pct != null ? rc.commission_pct + '%' : '—'],
+              {[['Giá / video', rc.video_fee > 0 ? fmtMoney(rc.video_fee) + 'đ' : '—'], ['Booking gói 2–3 video', rc.package_fee != null ? fmtMoney(rc.package_fee) + 'đ' : '—'], ['Video / tháng', rc.videos_per_month ?? '—'], ['% hoa hồng', rc.commission_pct != null ? rc.commission_pct + '%' : '—'],
                 ['Live / giờ', rc.live_hour_fee != null ? fmtMoney(rc.live_hour_fee) + 'đ' : '—'], ['Spark code', rc.spark_fee_pct != null ? `+${rc.spark_fee_pct}%` : '—'], ['Hình thức', (rc.deal_types || []).join(', ') || '—']].map(([l, v]) => (
                 <div key={l} style={{ background: 'var(--surface-2)', borderRadius: 10, padding: '8px 10px' }}><div className="xs muted bold">{l}</div><div className="bold tnum small">{v}</div></div>
               ))}

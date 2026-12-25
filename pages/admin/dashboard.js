@@ -11,9 +11,11 @@ import Automation from '../../components/admin/Automation';
 import Deals from '../../components/admin/Deals';
 import Recruit from '../../components/admin/Recruit';
 import Clients from '../../components/admin/Clients';
+import Forecast from '../../components/admin/Forecast';
 
 const NAV = [
   ['overview', 'Tổng quan', '◎'],
+  ['forecast', 'Forecast', '◔'],
   ['creators', 'Bảng KOL', '☺'],
   ['samples', 'Đơn mẫu', '▣'],
   ['videos', 'Video', '▶'],
@@ -31,6 +33,7 @@ export default function Dashboard() {
   const [params, setParams] = useState({});
   const [creatorId, setCreatorId] = useState(null);
   const [nonce, setNonce] = useState(0);
+  const [refresh, setRefresh] = useState(0); // tăng khi drawer sửa creator → bảng tải lại, giữ nguyên bộ lọc
   const [toastNode, toast] = useToast();
 
   useEffect(() => {
@@ -53,7 +56,7 @@ export default function Dashboard() {
 
   if (!ready) return <div className="empty" style={{ paddingTop: 120 }}>Đang kiểm tra đăng nhập…</div>;
 
-  const props = { go, toast, openCreator: setCreatorId, initial: params };
+  const props = { go, toast, openCreator: setCreatorId, initial: params, refresh };
   const key = `${tab}-${nonce}`;
 
   return (
@@ -77,7 +80,15 @@ export default function Dashboard() {
         </aside>
 
         <main className="main">
+          <div className="mobtop">
+            <div className="row" style={{ gap: 8 }}><div className="brand-logo">K</div><b>KOL Hub</b></div>
+            <div className="row" style={{ gap: 6 }}>
+              <a className="btn btn-sm" href="/" target="_blank" rel="noreferrer">↗ Trang tuyển</a>
+              <button className="btn btn-sm" onClick={logout}>⎋ Đăng xuất</button>
+            </div>
+          </div>
           {tab === 'overview' && <Overview key={key} {...props} />}
+          {tab === 'forecast' && <Forecast key={key} {...props} />}
           {tab === 'creators' && <Creators key={key} {...props} />}
           {tab === 'samples' && <Samples key={key} {...props} />}
           {tab === 'videos' && <Videos key={key} {...props} />}
@@ -95,7 +106,7 @@ export default function Dashboard() {
           ))}
         </nav>
       </div>
-      {creatorId && <CreatorDrawer id={creatorId} onClose={() => setCreatorId(null)} toast={toast} />}
+      {creatorId && <CreatorDrawer id={creatorId} onClose={() => setCreatorId(null)} toast={toast} onChanged={() => setRefresh(n => n + 1)} />}
       {toastNode}
     </>
   );

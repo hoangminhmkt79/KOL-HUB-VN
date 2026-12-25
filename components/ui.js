@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useId, Children, cloneElement, isValidElement } from 'react';
 import { CREATOR_STATUS, SAMPLE_STATUS, VIDEO_STATUS } from '../lib/constants';
 
 // ---------- API client ----------
@@ -64,13 +64,23 @@ export const Kpi = ({ label, value, sub, hero, tone }) => (
   </div>
 );
 
-export const Field = ({ label, hint, children }) => (
-  <div>
-    {label && <label className="label">{label}</label>}
-    {children}
-    {hint && <div className="hint">{hint}</div>}
-  </div>
-);
+export function Field({ label, hint, children }) {
+  const auto = useId();
+  let id;
+  // Nối label với control gốc đầu tiên (input/select/textarea) để bấm nhãn focus được ô và screen reader đọc đúng
+  const kids = Children.map(children, ch => {
+    if (id || !isValidElement(ch) || !['input', 'select', 'textarea'].includes(ch.type)) return ch;
+    id = ch.props.id || auto;
+    return cloneElement(ch, { id });
+  });
+  return (
+    <div>
+      {label && <label className="label" htmlFor={id}>{label}</label>}
+      {kids}
+      {hint && <div className="hint">{hint}</div>}
+    </div>
+  );
+}
 
 export function Drawer({ onClose, title, sub, actions, children }) {
   useEffect(() => {
@@ -141,7 +151,9 @@ export function parseCsv(text) {
 }
 
 export function downloadCsv(filename, headers, rows) {
-  const csv = [headers, ...rows].map(r => r.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+  // Chống CSV formula injection: ô chữ bắt đầu bằng = + - @ (trừ số / SĐT thuần) được thêm dấu '
+  const safe = v => { const s = String(v ?? ''); return typeof v !== 'number' && /^[=+\-@\t\r]/.test(s) && !/^[+-]?[\d\s.,]+$/.test(s) ? `'${s}` : s; };
+  const csv = [headers, ...rows].map(r => r.map(v => `"${safe(v).replace(/"/g, '""')}"`).join(',')).join('\n');
   const url = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8;' }));
   const a = document.createElement('a'); a.href = url; a.download = filename; a.click();
   URL.revokeObjectURL(url);

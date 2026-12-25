@@ -3,6 +3,7 @@ import { api, useLoad, Avatar, Badge, Modal, Drawer, Field, Kpi, Countdown, Stat
 import { CreatorPicker } from './Samples';
 import { DEAL_STATUS, DEAL_TYPES, DEAL_OPEN, TIERS, PAYOUT_STATUS, dealTypeLabel, nicheLabel, fmtMoney, fmtNum, fmtDate, fmtDateTime } from '../../lib/constants';
 import { approvalLevel } from '../../lib/pricing';
+import CastBadge from '../CastBadge';
 
 const FILTERS = [['open', 'Đang thương lượng'], ['booked', 'Đã chốt'], ['delivered', 'Đã nghiệm thu'], ['completed', 'Hoàn tất'], ['all', 'Tất cả']];
 const LEVEL = {
@@ -57,7 +58,7 @@ export function EconPanel({ econ, fair, formula, tier, level, fee, loading, err,
         </div>
       )}
       <div className="grid g3" style={{ gap: 8 }}>
-        <Stat label="Giá hợp lý" value={fair !== undefined && fair !== null ? vnd(fair) : econ.fair !== undefined ? vnd(econ.fair) : '—'} />
+        {Number(fair ?? econ.fair) > 0 && <Stat label="Giá hợp lý" value={vnd(fair ?? econ.fair)} />}
         <Stat label="Trần phí (CFO)" value={econ.max_fee !== undefined ? vnd(econ.max_fee) : '—'} tone={overCap ? 'red' : undefined} />
         <Stat label="CM%" value={econ.cm_pct !== undefined ? `${econ.cm_pct}%` : '—'} />
         <Stat label="GMV kỳ vọng" value={econ.expected_gmv !== undefined ? vnd(econ.expected_gmv) : '—'} />
@@ -66,7 +67,7 @@ export function EconPanel({ econ, fair, formula, tier, level, fee, loading, err,
       </div>
       {overCap && <div className="small" style={{ color: 'var(--red)', marginTop: 8 }}>Phí {vnd(fee)} vượt trần {vnd(econ.max_fee)} {Number(econ.max_fee) > 0 ? ` (+${Math.round((Number(fee) / Number(econ.max_fee) - 1) * 100)}%)` : ' — mô hình không cho phép trả phí cố định với creator này'}.</div>}
       {!econ.red && warnings.length > 0 && <div className="small" style={{ color: 'var(--amber)', marginTop: 8 }}>{warnings.join(' · ')}</div>}
-      {formula && <div className="xs muted" style={{ marginTop: 8 }}>Giá hợp lý = {formula}</div>}
+      {formula && Number(fair ?? econ.fair) > 0 && <div className="xs muted" style={{ marginTop: 8 }}>Giá hợp lý = {formula}</div>}
       <div className="xs muted" style={{ marginTop: 2 }}>Tỷ số = GMV hoà vốn / GMV kỳ vọng · &gt; 1 là báo đỏ</div>
     </div>
   );
@@ -105,10 +106,15 @@ function Terms({ d }) {
 
 function OfferModal({ onClose, onSaved, toast, camps, rules, preset = null }) {
   const [creator, setCreator] = useState(preset);
-  const [f, setF] = useState({ campaign_id: '', deal_type: 'hybrid', fee: '', commission_pct: '', videos: 1, spark_code: false, message: '', approved_by: '', override_reason: '' });
+  const [f, setF] = useState({ campaign_id: '', deal_type: preset?.cast_mode === 'free' ? 'barter' : 'hybrid', fee: '', commission_pct: '', videos: 1, spark_code: false, message: '', approved_by: '', override_reason: '' });
   const [err, setErr] = useState('');
   const [busy, setBusy] = useState(false);
   const set = k => e => { const v = e.target.type === 'checkbox' ? e.target.checked : e.target.value; setF(p => ({ ...p, [k]: v })); setErr(''); };
+  // Creator Free cast → chọn sẵn Barter (ops vẫn đổi được)
+  useEffect(() => {
+    if (!creator) return;
+    setF(p => ({ ...p, deal_type: creator.cast_mode === 'free' ? 'barter' : (p.deal_type === 'barter' && !p.campaign_id ? 'hybrid' : p.deal_type) }));
+  }, [creator?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const barter = f.deal_type === 'barter';
   const fee = barter ? 0 : num(f.fee) || 0;
   const videos = barter ? 1 : Math.max(1, num(f.videos) || 1);
@@ -121,7 +127,7 @@ function OfferModal({ onClose, onSaved, toast, camps, rules, preset = null }) {
   const pickCampaign = e => {
     const id = e.target.value;
     const c = camps.find(x => String(x.id) === id);
-    setF(p => ({ ...p, campaign_id: id, ...(c ? { deal_type: c.deal_type || p.deal_type, commission_pct: Number(c.commission_pct) || p.commission_pct, fee: Number(c.fee_min) || p.fee, videos: c.posts_per || p.videos } : {}) }));
+    setF(p => ({ ...p, campaign_id: id, ...(c ? { deal_type: creator?.cast_mode === 'free' ? 'barter' : c.deal_type || p.deal_type, commission_pct: Number(c.commission_pct) || p.commission_pct, fee: Number(c.fee_min) || p.fee, videos: c.posts_per || p.videos } : {}) }));
   };
 
   const save = async () => {
@@ -144,7 +150,7 @@ function OfferModal({ onClose, onSaved, toast, camps, rules, preset = null }) {
         {creator ? (
           <div className="row" style={{ background: 'var(--surface-2)', borderRadius: 10, padding: '8px 10px' }}>
             <Avatar name={creator.name} size={28} />
-            <div className="grow"><b className="small">{creator.name}</b><div className="xs muted">{creator.handle ? '@' + creator.handle + ' · ' : ''}{fmtNum(creator.followers)} followers · {fmtNum(creator.avg_views)} views TB</div>{creator.ask_fee != null && <div className="xs" style={{ color: 'var(--brand-700)' }}>Creator mong muốn: <b>{fmtNum(creator.ask_fee)}đ/video</b>{creator.ask_videos ? ` · ${creator.ask_videos} video/tháng` : ''}</div>}</div>
+            <div className="grow"><b className="small">{creator.name}</b> <CastBadge mode={creator.cast_mode} /><div className="xs muted">{creator.handle ? '@' + creator.handle + ' · ' : ''}{fmtNum(creator.followers)} followers · {fmtNum(creator.avg_views)} views TB</div>{creator.cast_mode !== 'free' && (Number(creator.ask_package) > 0 || Number(creator.ask_fee) > 0) && <div className="xs" style={{ color: 'var(--brand-700)' }}>Creator mong muốn: <b>{[Number(creator.ask_package) > 0 && `${fmtNum(creator.ask_package)}đ / gói 2–3 video`, Number(creator.ask_fee) > 0 && `${fmtNum(creator.ask_fee)}đ/video`].filter(Boolean).join(' · ')}</b>{creator.ask_videos ? ` · ${creator.ask_videos} video/tháng` : ''}</div>}</div>
             <button className="btn btn-sm" onClick={() => setCreator(null)}>Đổi</button>
           </div>
         ) : <Field label="Creator *"><CreatorPicker onPick={setCreator} /></Field>}

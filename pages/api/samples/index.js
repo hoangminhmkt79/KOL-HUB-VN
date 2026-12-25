@@ -1,5 +1,5 @@
 import { query, tx } from '../../../lib/db';
-import { route, bad, toInt, toId } from '../../../lib/http';
+import { route, bad, toInt, toId, MAX_MONEY } from '../../../lib/http';
 import { applyStatus } from '../../../lib/orders';
 import { getRules } from '../../../lib/settings';
 import { logEvent } from '../../../lib/events';
@@ -37,7 +37,7 @@ async function create(req, res) {
       `INSERT INTO samples (creator_id, campaign_id, tiktok_order_id, product, sku, cost, carrier, tracking_no, status, source)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'approved','manual') RETURNING *`,
       [creatorId, b.campaign_id ? toInt(b.campaign_id) : null, String(b.tiktok_order_id || '').trim() || null,
-       String(b.product || '').slice(0, 255), String(b.sku || '').slice(0, 128), Math.max(0, toInt(b.cost)),
+       String(b.product || '').slice(0, 255), String(b.sku || '').slice(0, 128), Math.max(0, toInt(b.cost, 0, MAX_MONEY)),
        String(b.carrier || '').slice(0, 100), String(b.tracking_no || '').trim().slice(0, 100)]
     );
     await logEvent(db, { type: 'sample_created', creator_id: creatorId, sample_id: r.rows[0].id, actor: 'admin', message: `Tạo đơn mẫu: ${b.product || 'sản phẩm'}` });

@@ -1,6 +1,6 @@
 // Link tracking đa kênh: tạo link rút gọn + UTM + content soạn sẵn; đo phễu theo từng link.
 import { query } from '../../../lib/db';
-import { route, bad, notFound, toId, toInt } from '../../../lib/http';
+import { route, bad, notFound, toId, toInt, MAX_MONEY } from '../../../lib/http';
 import { getRules } from '../../../lib/settings';
 import { genCode } from '../../../lib/fb';
 import { CHANNELS, channelOf, utmFor, linksFor, buildContents, originOf } from '../../../lib/links';
@@ -30,7 +30,7 @@ async function create(req, res) {
   const source_name = String(b.source_name || '').trim().slice(0, 200);
   if (!source_name) bad('Đặt tên nguồn (vd: "Group Review Mỹ Phẩm HN – bài 01/10").');
   const angle = POST_ANGLES.some(a => a.v === b.angle) ? b.angle : 'fee';
-  const cost = Math.max(0, toInt(b.cost));
+  const cost = Math.max(0, toInt(b.cost, 0, MAX_MONEY));
   const target = b.target === 'brand' ? 'brand' : 'creator';
   let campaign = null; let slotsLeft = null;
   if (b.campaign_id) {

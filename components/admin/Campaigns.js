@@ -129,7 +129,11 @@ export default function Campaigns({ toast }) {
         const target = Math.max(1, c.creators.length * (c.posts_per || 1));
         const done = c.creators.reduce((a, x) => a + (x.posts_done || 0), 0);
         const pct = Math.min(100, Math.round((done / target) * 100));
-        const roi = Number(c.sample_spend) > 0 ? (Number(c.gmv) / Number(c.sample_spend)).toFixed(1) + 'x' : '—';
+        const fee = Number(c.committed) || 0;
+        const spend = fee + (Number(c.sample_spend) || 0);
+        const cost = spend + (Number(c.commission) || 0);
+        const cir = Number(c.gmv) > 0 ? Math.round((cost / Number(c.gmv)) * 1000) / 10 + '%' : '—';
+        const used = Number(c.budget) > 0 ? Math.round((spend / Number(c.budget)) * 100) : null;
         return (
           <div key={c.id} className="card">
             <div className="row-between">
@@ -145,7 +149,7 @@ export default function Campaigns({ toast }) {
               </div>
             </div>
             <div className="grid g4" style={{ gap: 8, margin: '14px 0 10px' }}>
-              {[['Creator', `${c.creators.length}/${c.slots}`], ['Mẫu / Video', `${c.samples} / ${c.videos}`], ['GMV', fmtMoney(c.gmv) + 'đ'], ['ROI mẫu', roi]].map(([l, v]) => (
+              {[['Creator', `${c.creators.length}/${c.slots}`], ['Mẫu / Video', `${c.samples} / ${c.videos}`], ['GMV', fmtMoney(c.gmv) + 'đ'], ['CIR ước tính', cir]].map(([l, v]) => (
                 <div key={l} style={{ background: 'var(--surface-2)', borderRadius: 10, padding: '8px 10px' }}><div className="xs muted bold">{l}</div><div className="bold tnum">{v}</div></div>
               ))}
             </div>
@@ -155,7 +159,7 @@ export default function Campaigns({ toast }) {
               <Badge tone="blue">HH {Number(c.commission_pct) || 0}%</Badge>
               <Badge tone="slate">Cọc {Number(c.deposit_pct ?? 30)}% · trả trong {c.payment_days ?? 7} ngày</Badge>
               <Badge tone="slate">{c.revisions ?? 1} lần sửa</Badge>
-              {Number(c.budget) > 0 && <Badge tone="amber">Budget {vnd(c.budget)}</Badge>}
+              {used !== null && <Badge tone={used > 100 ? 'red' : 'amber'}>Cam kết {fmtMoney(fee)} + mẫu {fmtMoney(c.sample_spend)} / Budget {fmtMoney(c.budget)}đ · {used}%</Badge>}
               {c.contact_name && <span className="xs muted">Liên hệ: {c.contact_name}</span>}
               {c.is_public && !c.brand_name && <Badge tone="red">⚠ Thiếu tên brand</Badge>}
             </div>

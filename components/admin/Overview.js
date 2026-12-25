@@ -14,6 +14,8 @@ export default function Overview({ go, openCreator }) {
   const { funnel, kpi, perf, overdue, due_soon, top, events, trend, pending } = data;
 
   const postRate = perf.delivered ? Math.round((perf.posted / perf.delivered) * 100) : 0;
+  const cost = Number(kpi.sample_spend) + Number(kpi.fee_cost) + Number(kpi.commission);
+  const cir = Number(kpi.gmv) > 0 ? Math.round((cost / Number(kpi.gmv)) * 1000) / 10 : null;
   const roi = Number(kpi.sample_spend) > 0 ? (Number(kpi.gmv) / Number(kpi.sample_spend)).toFixed(1) : null;
   const steps = [
     ['Đăng ký', funnel.applied],
@@ -53,8 +55,8 @@ export default function Overview({ go, openCreator }) {
       )}
 
       <div className="grid g4">
-        <Kpi hero label="GMV từ creator" value={fmtMoney(kpi.gmv) + 'đ'} sub={roi ? `ROI mẫu ${roi}x (GMV / chi phí mẫu)` : 'Nhập chi phí mẫu để tính ROI'} />
-        <Kpi label="Tỷ lệ ra video" value={`${postRate}%`} sub={`${perf.posted}/${perf.delivered} mẫu đã nhận`} tone={postRate >= 60 ? 'green' : postRate >= 30 ? 'amber' : 'red'} />
+        <Kpi hero label="GMV từ video" value={fmtMoney(kpi.gmv) + 'đ'} sub={cir !== null ? `CIR ${cir}% (mẫu + phí + HH ước tính)${roi ? ` · ROI mẫu ${roi}x` : ''}` : 'Chưa có GMV để tính CIR'} />
+        <Kpi label="Tỷ lệ ra video" value={perf.delivered ? `${postRate}%` : '—'} sub={perf.delivered ? `${perf.posted}/${perf.delivered} mẫu đã qua hạn đăng` : 'Chưa có mẫu qua hạn đăng'} tone={!perf.delivered ? undefined : postRate >= 60 ? 'green' : postRate >= 30 ? 'amber' : 'red'} />
         <Kpi label="Đơn mẫu đang giao" value={fmtNum(kpi.in_transit)} sub={perf.avg_days_ship ? `TB ${Number(perf.avg_days_ship).toFixed(1)} ngày giao` : 'Chưa có dữ liệu giao'} />
         <Kpi label="Video 7 ngày" value={fmtNum(kpi.videos_7d)} sub={`${fmtNum(kpi.views)} views tổng`} />
       </div>

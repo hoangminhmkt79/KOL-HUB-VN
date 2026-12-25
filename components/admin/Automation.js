@@ -173,7 +173,7 @@ export default function Automation({ toast }) {
     <div className="stack" style={{ gap: 14 }}>
       <div className="page-head">
         <div><h1 className="section-title">Automation</h1><div className="small muted">Rule tự động, guardrail tài chính, tuyển chủ động, nhật ký</div></div>
-        <div className="row">
+        <div className="row wrap">
           <button className="btn" disabled={!!busy} onClick={() => act('setup', '/api/admin/setup', () => 'Database đã được khởi tạo / nâng cấp')}>🛠 Khởi tạo / nâng cấp DB</button>
           <button className="btn btn-primary" disabled={!!busy} onClick={() => act('tick', '/api/automation/run', r => `Đã chạy: ${r.screened ?? 0} sàng lọc · ${r.reminders ?? 0} nhắc · ${r.overdue ?? 0} trễ · ${r.inactive ?? 0} inactive · ${r.scaled ?? 0} scale${r.deals_expired !== undefined ? ` · ${r.deals_expired} deal hết hạn` : ''}`)}>{busy === 'tick' ? 'Đang chạy…' : '▶ Chạy automation ngay'}</button>
         </div>
