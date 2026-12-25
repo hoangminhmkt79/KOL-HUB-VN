@@ -27,7 +27,7 @@ async function add(req, res) {
   if (cast === 'paid' && !fee) bad('Nhập booking fee gói 2–3 video cho hình thức Có phí.');
 
   const handle = handleFromLink(link);
-  const dupe = await query(`SELECT name FROM creators WHERE (phone<>'' AND phone=$1) OR ($2<>'' AND LOWER(handle)=$2) LIMIT 1`, [phone, handle]);
+  const dupe = await query(`SELECT name FROM creators WHERE ($1<>'' AND RIGHT(regexp_replace(phone,'\\D','','g'),9)=RIGHT(regexp_replace($1,'\\D','','g'),9)) OR ($2<>'' AND LOWER(handle)=$2) LIMIT 1`, [phone, handle]);
   if (dupe.rows.length) throw new HttpError(409, `SĐT hoặc kênh này đã có trong hệ thống (${dupe.rows[0].name}).`);
 
   const id = await tx(async db => {

@@ -151,7 +151,7 @@ async function create(req, res) {
   const handle = handleFromLink(link);
   const dupe = await query(
     `SELECT id, status, source FROM creators
-     WHERE (phone<>'' AND phone=$1) OR ($2<>'' AND LOWER(handle)=$2) OR ($3<>'' AND LOWER(email)=LOWER($3)) LIMIT 2`,
+     WHERE ($1<>'' AND RIGHT(regexp_replace(phone,'\\D','','g'),9)=RIGHT(regexp_replace($1,'\\D','','g'),9)) OR ($2<>'' AND LOWER(handle)=$2) OR ($3<>'' AND LOWER(email)=LOWER($3)) LIMIT 2`,
     [phone, handle, email]
   );
   const score = engagementScore(followers, avg_views);

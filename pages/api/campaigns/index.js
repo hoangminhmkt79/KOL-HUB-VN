@@ -61,13 +61,15 @@ async function create(req, res) {
   const start = toDate(b.start_date, 'Ngày bắt đầu'); const end = toDate(b.end_date, 'Ngày kết thúc');
   if (start && end && end < start) bad('Ngày kết thúc phải sau ngày bắt đầu.');
   if (budget < 0 || sampleCost < 0) bad('Ngân sách / giá mẫu không hợp lệ.');
+  const slots = toInt(b.slots, 10) || 1;
+  if (ids.length > slots) bad(`Chiến dịch chỉ có ${slots} slot nhưng đang chọn ${ids.length} creator.`);
   const camp = await tx(async db => {
     const tk = Object.keys(terms);
     const r = await db.query(
       `INSERT INTO campaigns (name,product,start_date,end_date,budget,goal,brief,req,format,content_type,posts_per,slots,filled,note,niche,is_public,sample_cost,${tk.join(',')})
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,${tk.map((_, i) => `$${18 + i}`).join(',')}) RETURNING *`,
       [String(b.name).trim(), b.product || '', b.start_date || null, b.end_date || null, budget, b.goal || '', b.brief || '', b.req || '',
-       b.format || '', b.content_type || 'video', toInt(b.posts_per, 2) || 1, toInt(b.slots, 10) || 1, ids.length, b.note || '',
+       b.format || '', b.content_type || 'video', toInt(b.posts_per, 2) || 1, slots, ids.length, b.note || '',
        b.niche || '', b.is_public !== false, sampleCost, ...tk.map(k => terms[k])]
     );
     const c = r.rows[0];
