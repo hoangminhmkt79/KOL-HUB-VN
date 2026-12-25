@@ -1,7 +1,8 @@
 // Import hiệu quả video từ file export (TikTok Shop Affiliate / Analytics): khớp theo Video ID hoặc link
-import { query } from '../../../lib/db';
-import { route, bad, MAX_INT, MAX_MONEY } from '../../../lib/http';
-import { rollupCreator } from '../../../lib/automation';
+import { tx } from '../../../lib/db';
+import { route, bad, toDate, MAX_INT, MAX_MONEY } from '../../../lib/http';
+import { rollupCreator, snapshotVideo } from '../../../lib/automation';
+import { vnToday } from '../../../lib/forecast';
 import { getRules } from '../../../lib/settings';
 import { logEvent } from '../../../lib/events';
 import { parseCount } from '../../../lib/constants';
@@ -19,9 +20,36 @@ const COLS = {
 // Ô trống / "-" → null (giữ số cũ)
 const num = v => { const n = parseCount(v); return Number.isFinite(n) ? Math.max(0, Math.round(n)) : null; };
 
+// "Số liệu tính đến ngày": mặc định hôm nay (giờ VN), không nhận ngày tương lai
+function statDateOf(v) {
+  if (v === undefined || v === null || v === '') return vnToday();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) bad('Ngày số liệu không hợp lệ.');
+  toDate(v, 'Ngày số liệu');
+  if (v > vnToday()) bad('Ngày số liệu không được ở tương lai.');
+  return v;
+}
+
+// File cũ hơn số đang có: chỉ ghi vào lịch sử của ngày đó, không đụng số hiện tại.
+// Cột file không có → giữ số của ngày đó, hoặc của snapshot liền trước. Không suy ra được thì không ghi:
+// ghi 0 sẽ thành mốc giả, kỳ sau tính cả GMV trọn đời là phát sinh.
+async function writeHistory(db, videoId, statDate, stats) {
+  await db.query(
+    `INSERT INTO video_stats (video_id, stat_date, views, orders, gmv)
+     SELECT $1, $2::date, COALESCE($3::bigint, p.views), COALESCE($4::int, p.orders), COALESCE($5::numeric, p.gmv)
+     FROM (SELECT 1) one
+     LEFT JOIN LATERAL (SELECT views, orders, gmv FROM video_stats
+                        WHERE video_id=$1 AND stat_date<=$2::date ORDER BY stat_date DESC LIMIT 1) p ON TRUE
+     WHERE COALESCE($3::bigint, p.views) IS NOT NULL AND COALESCE($4::int, p.orders) IS NOT NULL
+       AND COALESCE($5::numeric, p.gmv) IS NOT NULL
+     ON CONFLICT (video_id, stat_date) DO UPDATE SET views=EXCLUDED.views, orders=EXCLUDED.orders, gmv=EXCLUDED.gmv`,
+    [videoId, statDate, stats.views ?? null, stats.orders ?? null, stats.gmv ?? null]
+  );
+}
+
 async function importStats(req) {
   const rows = req.body?.rows;
   if (!Array.isArray(rows) || !rows.length) bad('File rỗng.');
+  const statDate = statDateOf(req.body.stat_date);
   const headers = Object.keys(rows[0]);
   const col = {};
   for (const [k, al] of Object.entries(COLS)) col[k] = headers.find(h => al.includes(h.trim().toLowerCase()));
@@ -40,22 +68,44 @@ async function importStats(req) {
     }
     byVid.set(vid, agg);
   }
-  let matched = 0; const touched = new Map(); // creator_id → có video đang có GMV bị ghi đè
-  for (const [vid, { n, stats }] of byVid) {
-    const keys = Object.keys(stats);
-    if (!keys.length) continue;
-    const u = await query(
-      `UPDATE videos v SET ${keys.map((k, i) => `${k}=$${i + 1}`).join(',')}, updated_at=NOW()
-       FROM (SELECT id, gmv FROM videos WHERE video_id=$${keys.length + 1} FOR UPDATE) old
-       WHERE v.id=old.id RETURNING v.creator_id, old.gmv AS old_gmv, v.status`,
-      [...keys.map(k => stats[k]), vid]);
-    if (!u.rows.length) continue;
-    matched += n;
-    for (const x of u.rows) touched.set(x.creator_id, touched.get(x.creator_id) || (x.status !== 'rejected' && Number(x.old_gmv) > 0));
-  }
-  for (const [cid, gmvRemoved] of touched) await rollupCreator({ query }, cid, rules, { gmvRemoved });
-  await logEvent(null, { type: 'video_stats_imported', actor: 'admin', message: `Import số liệu video: ${matched}/${rows.length} dòng khớp` });
-  return { rows: rows.length, matched };
+  let matched = 0, historyOnly = 0;
+  await tx(async db => {
+    const touched = new Map(); // creator_id → có video đang có GMV bị ghi đè
+    for (const [vid, { n, stats }] of [...byVid].sort(([x], [y]) => x.localeCompare(y))) {
+      const keys = Object.keys(stats);
+      if (!keys.length) continue;
+      const found = (await db.query('SELECT id, creator_id, gmv, status FROM videos WHERE video_id=$1 ORDER BY id FOR UPDATE', [vid])).rows;
+      if (!found.length) continue;
+      matched += n;
+      let older = false;
+      for (const v of found) {
+        // Số nhập trước khi có snapshot: lưu lại theo ngày cập nhật cuối để file cũ hơn không đè mất
+        await db.query(
+          `INSERT INTO video_stats (video_id, stat_date, views, orders, gmv)
+           SELECT id, (updated_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, views, orders, gmv FROM videos
+           WHERE id=$1 AND (views>0 OR likes>0 OR orders>0 OR gmv>0)
+             AND (updated_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date > $2::date
+             AND NOT EXISTS (SELECT 1 FROM video_stats WHERE video_id=$1)`,
+          [v.id, statDate]
+        );
+        const newer = await db.query('SELECT 1 FROM video_stats WHERE video_id=$1 AND stat_date>$2::date LIMIT 1', [v.id, statDate]);
+        if (newer.rows.length) {
+          await writeHistory(db, v.id, statDate, stats);
+          older = true;
+          continue;
+        }
+        await db.query(
+          `UPDATE videos SET ${keys.map((k, i) => `${k}=$${i + 1}`).join(',')}, updated_at=NOW() WHERE id=$${keys.length + 1}`,
+          [...keys.map(k => stats[k]), v.id]);
+        await snapshotVideo(db, v.id, statDate);
+        touched.set(v.creator_id, touched.get(v.creator_id) || (v.status !== 'rejected' && Number(v.gmv) > 0));
+      }
+      if (older) historyOnly += n;
+    }
+    for (const [cid, gmvRemoved] of touched) await rollupCreator(db, cid, rules, { gmvRemoved });
+  });
+  await logEvent(null, { type: 'video_stats_imported', actor: 'admin', message: `Import số liệu video (đến ${statDate}): ${matched}/${rows.length} dòng khớp${historyOnly ? `, ${historyOnly} dòng chỉ lưu lịch sử` : ''}` });
+  return { rows: rows.length, matched, stat_date: statDate, history_only: historyOnly };
 }
 
 export default route({ POST: importStats }, { admin: true });

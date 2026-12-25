@@ -1,6 +1,6 @@
 import { tx } from '../../../lib/db';
 import { route, bad, notFound, toId, toInt, MAX_INT, MAX_MONEY } from '../../../lib/http';
-import { rollupCreator } from '../../../lib/automation';
+import { rollupCreator, snapshotVideo } from '../../../lib/automation';
 import { getRules } from '../../../lib/settings';
 import { logEvent } from '../../../lib/events';
 import { VIDEO_STATUS } from '../../../lib/constants';
@@ -23,6 +23,7 @@ async function update(req) {
     const r = await db.query(`UPDATE videos SET ${sets.join(',')}, updated_at=NOW() WHERE id=$${p.length} RETURNING *`, p);
     if (!r.rows.length) notFound();
     const v = r.rows[0];
+    if (['views', 'orders', 'gmv'].some(k => b[k] !== undefined)) await snapshotVideo(db, id);
     if (b.status) await logEvent(db, { type: `video_${b.status}`, creator_id: v.creator_id, video_id: id, actor: 'admin', message: `Video → ${VIDEO_STATUS[b.status].l}` });
     await rollupCreator(db, v.creator_id, rules, { gmvRemoved: old.status !== 'rejected' && Number(old.gmv) > 0 });
     return { video: v };

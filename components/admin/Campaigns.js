@@ -149,7 +149,7 @@ export default function Campaigns({ toast }) {
               </div>
             </div>
             <div className="grid g4" style={{ gap: 8, margin: '14px 0 10px' }}>
-              {[['Creator', `${c.creators.length}/${c.slots}`], ['Mẫu / Video', `${c.samples} / ${c.videos}`], ['GMV', fmtMoney(c.gmv) + 'đ'], ['CIR ước tính', cir]].map(([l, v]) => (
+              {[['Creator', `${c.creators.length}/${c.slots}`], ['Mẫu / Video', `${c.samples} / ${c.videos}`], ['GMV luỹ kế', fmtMoney(c.gmv) + 'đ'], ['CIR ước tính', cir]].map(([l, v]) => (
                 <div key={l} style={{ background: 'var(--surface-2)', borderRadius: 10, padding: '8px 10px' }}><div className="xs muted bold">{l}</div><div className="bold tnum">{v}</div></div>
               ))}
             </div>

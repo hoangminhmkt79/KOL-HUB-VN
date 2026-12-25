@@ -80,26 +80,26 @@ export default function Creators({ openCreator, initial = {}, toast, go, refresh
       </div>
 
       <div className="row wrap" style={{ gap: 8 }}>
-        <input className="input input-sm" style={{ width: 200 }} placeholder="Tìm tên, @handle, SĐT…" value={f.search} onChange={e => set('search', e.target.value)} />
-        <select className="select input-sm" style={{ width: 'auto' }} value={f.status} onChange={e => set('status', e.target.value)}>
+        <input className="input input-sm" style={{ width: 200 }} aria-label="Tìm creator" placeholder="Tìm tên, @handle, SĐT…" value={f.search} onChange={e => set('search', e.target.value)} />
+        <select className="select input-sm" style={{ width: 'auto' }} aria-label="Lọc theo trạng thái" value={f.status} onChange={e => set('status', e.target.value)}>
           <option value="all">Mọi trạng thái</option>{CREATOR_STATUS_KEYS.map(s => <option key={s} value={s}>{CREATOR_STATUS[s].l}</option>)}
         </select>
         <select className="select input-sm" style={{ width: 'auto' }} aria-label="Lọc theo cast" value={f.cast} onChange={e => set('cast', e.target.value)}>
           <option value="all">Mọi loại cast</option>{[['free', 'free'], ['paid', 'paid'], ['unknown', '']].map(([v, m]) => <option key={v} value={v}>{castLabel(m)}</option>)}
         </select>
-        <select className="select input-sm" style={{ width: 'auto' }} value={f.tier} onChange={e => set('tier', e.target.value)}>
+        <select className="select input-sm" style={{ width: 'auto' }} aria-label="Lọc theo tier" value={f.tier} onChange={e => set('tier', e.target.value)}>
           <option value="all">Mọi tier</option>{Object.entries(TIERS).map(([k, t]) => <option key={k} value={k}>{t.l}</option>)}
         </select>
-        <select className="select input-sm" style={{ width: 'auto' }} value={f.followers} onChange={e => set('followers', e.target.value)}>
+        <select className="select input-sm" style={{ width: 'auto' }} aria-label="Lọc theo số follower" value={f.followers} onChange={e => set('followers', e.target.value)}>
           <option value="all">Mọi mức follower</option><option value="lt1k">&lt; 1k</option><option value="1k_10k">1k – 10k</option><option value="10k_50k">10k – 50k</option><option value="50k_100k">50k – 100k</option><option value="gt100k">&gt; 100k</option>
         </select>
-        <select className="select input-sm" style={{ width: 'auto' }} value={f.source} onChange={e => set('source', e.target.value)}>
+        <select className="select input-sm" style={{ width: 'auto' }} aria-label="Lọc theo nguồn" value={f.source} onChange={e => set('source', e.target.value)}>
           {SOURCES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
-        <select className="select input-sm" style={{ width: 'auto' }} value={f.niche} onChange={e => set('niche', e.target.value)}>
+        <select className="select input-sm" style={{ width: 'auto' }} aria-label="Lọc theo lĩnh vực" value={f.niche} onChange={e => set('niche', e.target.value)}>
           <option value="all">Mọi lĩnh vực</option>{NICHES.map(n => <option key={n.v} value={n.v}>{n.l}</option>)}
         </select>
-        <select className="select input-sm" style={{ width: 'auto' }} value={f.sort} onChange={e => set('sort', e.target.value)}>
+        <select className="select input-sm" style={{ width: 'auto' }} aria-label="Sắp xếp theo" value={f.sort} onChange={e => set('sort', e.target.value)}>
           <option value="health">Sức khoẻ cao</option><option value="gpv">GMV/view cao</option><option value="gmv">GMV cao</option><option value="score">Engagement cao</option><option value="activity">Hoạt động gần nhất</option><option value="new">Mới đăng ký</option><option value="followers">Followers</option>
         </select>
       </div>
@@ -268,7 +268,7 @@ export function CreatorDrawer({ id, onClose, toast, onChanged }) {
         <div className="card" style={{ padding: 14 }}>
           <div className="row-between" style={{ marginBottom: 10 }}>
             <CreatorStatus s={c.status} />
-            <select className="select input-sm" style={{ width: 'auto' }} value={c.status} disabled={busy} onChange={e => patch({ status: e.target.value }, 'Đã đổi trạng thái')}>
+            <select className="select input-sm" style={{ width: 'auto' }} aria-label="Trạng thái creator" value={c.status} disabled={busy} onChange={e => patch({ status: e.target.value }, 'Đã đổi trạng thái')}>
               {CREATOR_STATUS_KEYS.map(s => <option key={s} value={s}>{CREATOR_STATUS[s].l}</option>)}
             </select>
           </div>
@@ -288,7 +288,7 @@ export function CreatorDrawer({ id, onClose, toast, onChanged }) {
         <div className="card" style={{ padding: 14 }}>
           <div className="card-title">💵 Cast <CastBadge mode={c.cast_mode} /></div>
           <div className="row wrap" style={{ gap: 6, marginBottom: 10 }} role="radiogroup" aria-label="Hình thức cast">
-            {['free', 'paid'].map(m => <button key={m} type="button" role="radio" aria-checked={castMode === m} className={`chip${castMode === m ? ' on' : ''}`} onClick={() => setCastEdit(p => ({ ...p, mode: m }))}>{castLabel(m)}</button>)}
+            {['free', 'paid', ''].map(m => <button key={m || 'unknown'} type="button" role="radio" aria-checked={castMode === m} className={`chip${castMode === m ? ' on' : ''}`} onClick={() => setCastEdit(p => ({ ...p, mode: m }))}>{castLabel(m)}</button>)}
           </div>
           {castMode === 'paid' && (
             <div style={{ marginBottom: 10 }}>
@@ -298,7 +298,8 @@ export function CreatorDrawer({ id, onClose, toast, onChanged }) {
             </div>
           )}
           {castMode === 'free' && c.cast_mode !== 'free' && <div className="hint" style={{ margin: '0 0 10px' }}>Chuyển sang Free cast sẽ xoá các mức phí creator đã khai.</div>}
-          {(castEdit.mode !== undefined || castEdit.fee !== undefined) && <button className="btn btn-primary btn-sm" style={{ marginBottom: 10 }} disabled={busy || !castMode} onClick={saveCast}>Lưu cast</button>}
+          {castMode === '' && c.cast_mode !== '' && <div className="hint" style={{ margin: '0 0 10px' }}>Đặt lại Chưa khai sẽ xoá các mức phí creator đã khai (giữ % hoa hồng, số video, ghi chú).</div>}
+          {(castMode !== c.cast_mode || castEdit.fee !== undefined) && <button className="btn btn-primary btn-sm" style={{ marginBottom: 10 }} disabled={busy} onClick={saveCast}>Lưu cast</button>}
           {rc ? (
             <div className="grid g3" style={{ gap: 8 }}>
               {[['Giá / video', rc.video_fee > 0 ? fmtMoney(rc.video_fee) + 'đ' : '—'], ['Booking gói 2–3 video', rc.package_fee != null ? fmtMoney(rc.package_fee) + 'đ' : '—'], ['Video / tháng', rc.videos_per_month ?? '—'], ['% hoa hồng', rc.commission_pct != null ? rc.commission_pct + '%' : '—'],
@@ -348,7 +349,7 @@ export function CreatorDrawer({ id, onClose, toast, onChanged }) {
             </div>
           ))}
           <div className="row" style={{ marginTop: 8 }}>
-            <input className="input input-sm grow" placeholder="Dán link video để nộp hộ…" value={video} onChange={e => setVideo(e.target.value)} />
+            <input className="input input-sm grow" aria-label="Link video nộp hộ" placeholder="Dán link video để nộp hộ…" value={video} onChange={e => setVideo(e.target.value)} />
             <button className="btn btn-sm btn-primary" disabled={busy || !video} onClick={() => run(() => api('/api/videos', { method: 'POST', body: { creator_id: id, url: video } }).then(() => setVideo('')), 'Đã thêm video')}>Thêm</button>
           </div>
         </div>

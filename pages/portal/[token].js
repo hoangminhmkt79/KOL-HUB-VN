@@ -103,13 +103,13 @@ function DealCard({ d, fair, act, busy, pay }) {
       {mode === 'counter' && (
         <div className="stack" style={{ gap: 10, background: 'var(--surface-2)', borderRadius: 12, padding: 12 }}>
           <div className="grid g3" style={{ gap: 8, gridTemplateColumns: 'repeat(3, minmax(0,1fr))' }}>
-            <div><label className="label">Phí (VNĐ)</label><input className="input input-sm" type="number" inputMode="numeric" min="0" value={f.fee} onChange={set('fee')} /></div>
-            <div><label className="label">% HH</label><input className="input input-sm" type="number" inputMode="decimal" min="0" value={f.commission_pct} onChange={set('commission_pct')} /></div>
-            <div><label className="label">Video</label><input className="input input-sm" type="number" inputMode="numeric" min="1" value={f.videos} onChange={set('videos')} /></div>
+            <Field label="Phí (VNĐ)"><input className="input input-sm" type="number" inputMode="numeric" min="0" value={f.fee} onChange={set('fee')} /></Field>
+            <Field label="% HH"><input className="input input-sm" type="number" inputMode="decimal" min="0" value={f.commission_pct} onChange={set('commission_pct')} /></Field>
+            <Field label="Video"><input className="input input-sm" type="number" inputMode="numeric" min="1" value={f.videos} onChange={set('videos')} /></Field>
           </div>
           {fair?.fee > 0 && <div className="xs muted">Giá hợp lý của bạn: <b>{vnd(fair.fee)}</b>/video{counterFee > fair.fee * 1.5 ? ' — giá đề xuất cao hơn nhiều, brand có thể từ chối.' : ''}</div>}
           {counterFee > 0 && <Money parts={payoutSplit(counterFee, dPay.deposit_pct, dPay)} pay={dPay} />}
-          <textarea className="textarea" rows={2} placeholder="Lời nhắn cho brand (VD: kênh mình ra đơn tốt ở ngành này…)" value={f.message} onChange={set('message')} />
+          <textarea className="textarea" rows={2} aria-label="Lời nhắn cho brand" placeholder="Lời nhắn cho brand (VD: kênh mình ra đơn tốt ở ngành này…)" value={f.message} onChange={set('message')} />
           <div className="row">
             <button className="btn btn-primary grow" disabled={busy === k || !(counterFee >= 0)} onClick={async () => { if (await act(k, { action: 'deal_counter', deal_id: d.id, fee: counterFee, commission_pct: numOr(f.commission_pct, 0), videos: Math.max(1, numOr(f.videos, 1)), message: f.message }, 'Đã gửi đề xuất giá')) setMode(''); }}>Gửi đề xuất</button>
             <button className="btn" onClick={() => setMode('')}>Thôi</button>
@@ -121,7 +121,7 @@ function DealCard({ d, fair, act, busy, pay }) {
       {mode === 'decline' && (
         <div className="stack" style={{ gap: 8, background: 'var(--red-bg)', borderRadius: 12, padding: 12 }}>
           <div className="small bold" style={{ color: 'var(--red)' }}>Từ chối offer này?</div>
-          <textarea className="textarea" rows={2} placeholder="Lý do (không bắt buộc) — giúp brand gửi offer phù hợp hơn" value={f.message} onChange={set('message')} />
+          <textarea className="textarea" rows={2} aria-label="Lý do từ chối" placeholder="Lý do (không bắt buộc) — giúp brand gửi offer phù hợp hơn" value={f.message} onChange={set('message')} />
           <div className="row">
             <button className="btn btn-danger grow" style={{ background: 'var(--surface)' }} disabled={busy === k} onClick={async () => { if (await act(k, { action: 'deal_decline', deal_id: d.id, message: f.message }, 'Đã từ chối offer')) setMode(''); }}>Xác nhận từ chối</button>
             <button className="btn" onClick={() => setMode('')}>Thôi</button>
@@ -274,12 +274,12 @@ function OpenCampaign({ cp, fair, act, busy, applied, pay }) {
       {open === 'apply' && !applied && (
         <div className="stack" style={{ gap: 8, marginTop: 10, background: 'var(--surface-2)', borderRadius: 12, padding: 12 }}>
           <div className="grid g2" style={{ gap: 8, gridTemplateColumns: 'repeat(2, minmax(0,1fr))' }}>
-            <div><label className="label">Phí đề xuất (VNĐ)</label><input className="input input-sm" type="number" inputMode="numeric" min="0" disabled={barter} value={barter ? 0 : f.fee} onChange={set('fee')} /></div>
-            <div><label className="label">% HH</label><input className="input input-sm" type="number" inputMode="decimal" min="0" value={f.commission_pct} onChange={set('commission_pct')} /></div>
+            <Field label="Phí đề xuất (VNĐ)"><input className="input input-sm" type="number" inputMode="numeric" min="0" disabled={barter} value={barter ? 0 : f.fee} onChange={set('fee')} /></Field>
+            <Field label="% HH"><input className="input input-sm" type="number" inputMode="decimal" min="0" value={f.commission_pct} onChange={set('commission_pct')} /></Field>
           </div>
           {!barter && fair?.fee > 0 && <div className="xs muted">Giá hợp lý của bạn: {vnd(fair.fee)} · khoảng brand công bố: {fmtMoney(cp.fee_min)}–{fmtMoney(cp.fee_max)}đ</div>}
           {!barter && fee > 0 && <Money parts={payoutSplit(fee, cPay.deposit_pct, cPay)} pay={cPay} />}
-          <textarea className="textarea" rows={2} placeholder="Giới thiệu ngắn: vì sao kênh bạn hợp sản phẩm này?" value={f.message} onChange={set('message')} />
+          <textarea className="textarea" rows={2} aria-label="Giới thiệu ngắn" placeholder="Giới thiệu ngắn: vì sao kênh bạn hợp sản phẩm này?" value={f.message} onChange={set('message')} />
           <button className="btn btn-primary" disabled={busy === k} onClick={async () => { if (await act(k, { action: 'apply_campaign', campaign_id: cp.id, fee: barter ? 0 : fee, commission_pct: numOr(f.commission_pct, 0), message: f.message }, 'Đã gửi đề xuất — brand phản hồi trong 48h')) setOpen(''); }}>Gửi đề xuất</button>
         </div>
       )}
@@ -411,7 +411,7 @@ export default function Portal() {
             <div className="card" style={{ marginBottom: 14 }}>
               <div className="card-title">Nộp link video</div>
               <div className="row">
-                <input className="input grow" placeholder="https://www.tiktok.com/@ban/video/..." value={video} onChange={e => setVideo(e.target.value)} />
+                <input className="input grow" aria-label="Link video TikTok" placeholder="https://www.tiktok.com/@ban/video/..." value={video} onChange={e => setVideo(e.target.value)} />
                 <button className="btn btn-primary" disabled={!video || busy === 'video'} onClick={async () => { if (await act('video', { action: 'video', url: video }, d => (d.video?.verified ? 'Đã nhận video ✓ đúng kênh' : 'Đã nhận video, team sẽ duyệt'))) setVideo(''); }}>{busy === 'video' ? '…' : 'Nộp'}</button>
               </div>
               <div className="hint">Video phải đăng từ kênh bạn đã đăng ký. Gắn giỏ hàng sản phẩm để được tính hoa hồng. Video của deal có phí luôn được người duyệt (disclaimer, nhãn quảng cáo, không claim chữa bệnh).</div>
@@ -436,9 +436,9 @@ export default function Portal() {
             {!samples.length && <div className="small muted">Chưa có đơn mẫu. Khi team gửi mẫu, tiến độ giao hàng sẽ hiện ở đây.</div>}
             {canAct && (
               <div style={{ marginTop: 12 }}>
-                <label className="label">Đã đặt mẫu trên TikTok Shop? Khai mã đơn để theo dõi</label>
+                <label className="label" htmlFor="portal-order-id">Đã đặt mẫu trên TikTok Shop? Khai mã đơn để theo dõi</label>
                 <div className="row">
-                  <input className="input input-sm grow" inputMode="numeric" placeholder="Mã đơn TikTok (VD: 5761…)" value={order} onChange={e => setOrder(e.target.value)} />
+                  <input id="portal-order-id" className="input input-sm grow" inputMode="numeric" placeholder="Mã đơn TikTok (VD: 5761…)" value={order} onChange={e => setOrder(e.target.value)} />
                   <button className="btn btn-sm" disabled={!order || busy === 'order'} onClick={async () => { if (await act('order', { action: 'order', order_id: order }, 'Đã ghi nhận mã đơn')) setOrder(''); }}>Gửi</button>
                 </div>
               </div>
@@ -447,7 +447,7 @@ export default function Portal() {
 
           <div className="card" style={{ marginBottom: 14 }}>
             <div className="card-title">📍 Địa chỉ nhận mẫu</div>
-            <textarea className="textarea" rows={2} value={addr} onChange={e => setAddr(e.target.value)} placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh — kèm tên + SĐT người nhận" />
+            <textarea className="textarea" rows={2} aria-label="Địa chỉ nhận mẫu" value={addr} onChange={e => setAddr(e.target.value)} placeholder="Số nhà, đường, phường/xã, quận/huyện, tỉnh — kèm tên + SĐT người nhận" />
             <button className="btn btn-sm btn-primary" style={{ marginTop: 8 }} disabled={busy === 'addr' || addr === (c.ship_address || '')} onClick={() => act('addr', { action: 'address', ship_address: addr }, 'Đã lưu địa chỉ')}>Lưu địa chỉ</button>
           </div>
 
@@ -505,7 +505,7 @@ export default function Portal() {
             <div className="card" style={{ marginBottom: 14, background: 'var(--accent-50)', borderColor: '#ffd9cc' }}>
               <div className="card-title">🤝 Giới thiệu bạn bè creator</div>
               <div className="small" style={{ marginBottom: 8 }}>Đã giới thiệu: <b>{data.referrals ?? 0}</b> người. Creator giới thiệu nhiều được ưu tiên vào chiến dịch lớn.</div>
-              <div className="row"><input className="input input-sm grow" readOnly value={refLink} onFocus={e => e.target.select()} /><button className="btn btn-sm btn-accent" onClick={async () => toast((await copy(refLink)) ? 'Đã copy link' : refLink)}>Copy</button></div>
+              <div className="row"><input className="input input-sm grow" aria-label="Link giới thiệu của bạn" readOnly value={refLink} onFocus={e => e.target.select()} /><button className="btn btn-sm btn-accent" onClick={async () => toast((await copy(refLink)) ? 'Đã copy link' : refLink)}>Copy</button></div>
             </div>
           )}
           <div className="hint" style={{ textAlign: 'center' }}>Đây là link riêng của bạn — đừng chia sẻ công khai.</div>

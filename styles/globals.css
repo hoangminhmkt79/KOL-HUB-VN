@@ -323,3 +323,9 @@ p { margin: 0; }
   .fc-table td:first-child { grid-column: 1 / -1; font-size: 14px; }
   .fc-table td[data-label]::before { content: attr(data-label); display: block; font-size: 10px; font-weight: 700; text-transform: uppercase; color: var(--muted); }
 }
+
+/* Forecast: chọn cách tính, số đối chiếu, lịch sử sai lệch */
+.fc-basis { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+.fc-alt { display: block; font-size: 11px; color: var(--muted); }
+.fc-hist { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+@media (max-width: 480px) { .fc-basis .tabs { flex-wrap: wrap; } }

@@ -1,6 +1,8 @@
+import { vnToday } from '../../lib/forecast';
 import { useState, useRef } from 'react';
 import { api, useLoad, VideoStatus, Modal, Field, parseCsv } from '../ui';
 import { fmtNum, fmtMoney, fmtDate } from '../../lib/constants';
+
 
 function StatsModal({ video, onClose, onSaved, toast }) {
   const [f, setF] = useState({ views: video.views, likes: video.likes, orders: video.orders, gmv: video.gmv });
@@ -26,6 +28,7 @@ export default function Videos({ toast, openCreator }) {
   const [status, setStatus] = useState('all');
   const [edit, setEdit] = useState(null);
   const fileRef = useRef();
+  const [asOf, setAsOf] = useState(''); // '' = hôm nay
   const { data, reload } = useLoad(() => api('/api/videos' + (status !== 'all' ? `?status=${status}` : '')), [status]);
   const vs = data?.videos || [];
 
@@ -38,8 +41,9 @@ export default function Videos({ toast, openCreator }) {
     if (!file) return;
     try {
       const rows = parseCsv(await file.text());
-      const r = await api('/api/videos/import', { method: 'POST', body: { rows } });
-      toast(`Đã cập nhật ${r.matched}/${r.rows} video`); reload();
+      const r = await api('/api/videos/import', { method: 'POST', body: { rows, stat_date: asOf || undefined } });
+      toast(`Đã cập nhật ${r.matched}/${r.rows} video${r.history_only ? ` (${r.history_only} không đè vì đã có số mới hơn)` : ''}`);
+      setAsOf(''); reload();
     } catch (err) { toast(err.message); }
   };
 
@@ -51,6 +55,9 @@ export default function Videos({ toast, openCreator }) {
         <div><h1 className="section-title">Video creator</h1><div className="small muted">{vs.length} video · {fmtNum(totals.views)} views · {fmtNum(totals.orders)} đơn · {fmtMoney(totals.gmv)}đ GMV</div></div>
         <div className="row">
           <input ref={fileRef} type="file" accept=".csv,.txt" hidden onChange={onFile} />
+          <label className="row small muted" style={{ gap: 6 }}>Số liệu tính đến
+            <input className="input" type="date" style={{ width: 'auto' }} value={asOf || vnToday()} max={vnToday()} onChange={e => setAsOf(e.target.value)} />
+          </label>
           <button className="btn btn-primary" onClick={() => fileRef.current.click()}>⬆ Import số liệu video (CSV)</button>
         </div>
       </div>

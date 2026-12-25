@@ -123,9 +123,9 @@ function Recruit({ toast }) {
         Khi creator mở link và điền form, hồ sơ tự nâng cấp và đi qua sàng lọc tự động.
       </div>
       <div className="stack">
-        <textarea className="textarea" rows={4} value={handles} onChange={e => setHandles(e.target.value)} placeholder={'@creator1\n@creator2, tiktok.com/@creator3'} />
+        <textarea className="textarea" rows={4} aria-label="Danh sách @handle cần mời" value={handles} onChange={e => setHandles(e.target.value)} placeholder={'@creator1\n@creator2, tiktok.com/@creator3'} />
         <div className="row">
-          <select className="select input-sm" style={{ width: 'auto' }} value={niche} onChange={e => setNiche(e.target.value)}><option value="">Lĩnh vực…</option>{NICHES.map(n => <option key={n.v} value={n.v}>{n.l}</option>)}</select>
+          <select className="select input-sm" style={{ width: 'auto' }} aria-label="Lĩnh vực" value={niche} onChange={e => setNiche(e.target.value)}><option value="">Lĩnh vực…</option>{NICHES.map(n => <option key={n.v} value={n.v}>{n.l}</option>)}</select>
           <button className="btn btn-primary btn-sm" disabled={!handles.trim()} onClick={run}>Tạo lời mời</button>
         </div>
         {out && (
@@ -133,7 +133,7 @@ function Recruit({ toast }) {
             {out.existed.length > 0 && <div className="xs muted">Đã có trong hệ thống: {out.existed.map(h => '@' + h).join(', ')}</div>}
             {out.links.length > 0 && (
               <>
-                <textarea className="textarea small" rows={Math.min(8, out.links.length + 1)} readOnly value={out.links.map(l => `@${l.handle}: ${l.url}`).join('\n')} />
+                <textarea className="textarea small" aria-label="Link mời cá nhân hoá" rows={Math.min(8, out.links.length + 1)} readOnly value={out.links.map(l => `@${l.handle}: ${l.url}`).join('\n')} />
                 <button className="btn btn-sm" onClick={async () => toast((await copy(out.links.map(l => `@${l.handle}: ${l.url}`).join('\n'))) ? 'Đã copy' : 'Không copy được')}>Copy tất cả link</button>
               </>
             )}

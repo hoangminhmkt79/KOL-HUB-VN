@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { api, useLoad, downloadCsv, vnd, Badge } from '../ui';
 import { fmtMoney, fmtNum } from '../../lib/constants';
-import { METRICS, parseAmount, monthRange, vnToday, isDate } from '../../lib/forecast';
+import { METRICS, BASIS, BASIS_KEYS, parseAmount, monthRange, vnToday, isDate, forecastError, snapshotNotes } from '../../lib/forecast';
 
 const show = (m, v) => (v === null || v === undefined ? '—' : m.money ? `${fmtMoney(v)}đ` : fmtNum(v));
 const full = (m, v) => (v === null || v === undefined ? undefined : m.money ? vnd(v) : fmtNum(v));
 const pct = x => (x === null || x === undefined ? '—' : `${Math.round(x * 1000) / 10}%`);
 const times = x => (x === null || x === undefined ? '—' : `${x.toFixed(1)}x`);
 const dmy = s => s.split('-').reverse().join('/');
+const signed = x => (x === null || x === undefined ? '—' : `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.round(Math.abs(x) * 1000) / 10}%`);
 const blank = () => ({ ...Object.fromEntries(METRICS.map(m => [m.k, ''])), note: '' });
 const toForm = f => ({ ...Object.fromEntries(METRICS.map(m => [m.k, f?.[m.k] === null || f?.[m.k] === undefined ? '' : f[m.k].toLocaleString('vi-VN')])), note: f?.note || '' });
 const FUNNEL = ['Đã gửi mẫu', 'Đã nhận', 'Đã đăng video', 'Video có đơn'];
@@ -19,6 +20,7 @@ export default function Forecast({ toast }) {
   const [campaignId, setCampaignId] = useState('');
   const [form, setForm] = useState(blank);
   const [busy, setBusy] = useState(false);
+  const [pickedBasis, setBasis] = useState(''); // '' = theo mặc định của từng kỳ
 
   const period = mode === 'month' ? (/^\d{4}-\d{2}$/.test(month) ? monthRange(month) : null) : (isDate(range.start) && isDate(range.end) && range.end >= range.start ? range : null);
   const qs = period ? new URLSearchParams({ campaign_id: campaignId, start: period.start, end: period.end }).toString() : '';
@@ -29,6 +31,9 @@ export default function Forecast({ toast }) {
   const campaigns = data?.campaigns || [];
   const campName = campaigns.find(c => String(c.id) === campaignId)?.name || 'Toàn bộ';
   const invalid = METRICS.filter(m => Number.isNaN(parseAmount(form[m.k])));
+  const basis = pickedBasis || data?.basis || 'cohort';
+  const view = data?.bases?.[basis];
+  const other = basis === 'period' ? 'cohort' : 'period';
 
   const pickCampaign = id => {
     setCampaignId(id);
@@ -60,12 +65,15 @@ export default function Forecast({ toast }) {
   const exportCsv = () => {
     const r2 = x => (x === null || x === undefined ? '' : Math.round(x * 100) / 100);
     downloadCsv(`forecast_${data.scope.start}_${data.scope.end}_${campaignId || 'all'}.csv`,
-      ['Phạm vi', 'Từ ngày', 'Đến ngày', 'Chỉ số', 'Target', 'Thực tế', '% đạt', 'Nhịp', 'Dự phóng cuối kỳ', 'Cần / ngày', 'Trạng thái'],
-      data.rows.map(r => [campName, data.scope.start, data.scope.end, r.l, r.target ?? '', r.actual, r2(r.pct === null ? null : r.pct * 100), r2(r.pace === null ? null : r.pace * 100), r.projection ?? '', r.needed === null ? '' : Math.ceil(r.needed), r.status]));
+      ['Phạm vi', 'Từ ngày', 'Đến ngày', 'Cách tính', 'Chỉ số', 'Target', 'Thực tế', '% đạt', 'Nhịp', 'Dự phóng cuối kỳ', 'Cần / ngày', 'Sai lệch %', 'Trạng thái'],
+      view.rows.map(r => {
+        const err = data.clock.ended ? forecastError(r.target, r.actual) : null;
+        return [campName, data.scope.start, data.scope.end, BASIS[basis], r.l, r.target ?? '', r.actual ?? '', r2(r.pct === null ? null : r.pct * 100), r2(r.pace === null ? null : r.pace * 100), r.projection ?? '', r.needed === null ? '' : Math.ceil(r.needed), r2(err === null ? null : err * 100), r.status];
+      }));
   };
 
   const clock = data?.clock;
-  const econ = data?.econ;
+  const econ = view?.econ;
   const plan = data?.planned;
 
   return (
@@ -144,11 +152,11 @@ export default function Forecast({ toast }) {
             </div>
           </form>
 
-          {data.diagnostics.length > 0 && (
+          {view.diagnostics.length > 0 && (
             <div className="card">
               <div className="card-title">Chẩn đoán</div>
               <div className="stack" style={{ gap: 8 }}>
-                {data.diagnostics.map(d => (
+                {view.diagnostics.map(d => (
                   <div key={d.title} className="feed-item">
                     <span className="feed-dot" style={{ background: `var(--${d.tone})` }} />
                     <div className="grow"><div className="bold">{d.title}</div><div className="muted">{d.text}</div></div>
@@ -162,29 +170,68 @@ export default function Forecast({ toast }) {
             <div className="card-title">Forecast vs Thực tế
               <span className="xs muted">{clock.e === 0 ? 'Chưa bắt đầu' : clock.ended ? 'Kỳ đã kết thúc' : `Ngày ${clock.e}/${clock.T}`}{clock.e > 0 && clock.e < 3 && clock.e < clock.T ? ' · dự phóng hiện từ ngày thứ 3' : ''}</span>
             </div>
+            <div className="fc-basis">
+              <span className="xs muted bold">Views / đơn / GMV / hoa hồng:</span>
+              <div className="tabs">
+                {Object.keys(BASIS).map(b => (
+                  <button key={b} type="button" className={`tab${basis === b ? ' on' : ''}`} onClick={() => setBasis(b)}>{BASIS[b]}{data.basis === b ? ' (mặc định)' : ''}</button>
+                ))}
+              </div>
+            </div>
             <div className="table-wrap">
               <table className="table fc-table">
-                <thead><tr>{['Chỉ số', 'Target', 'Thực tế', '% đạt', 'Nhịp', 'Dự phóng cuối kỳ', 'Cần / ngày'].map(h => <th key={h}>{h}</th>)}</tr></thead>
+                <thead><tr>{['Chỉ số', 'Target', 'Thực tế', '% đạt', 'Nhịp', 'Dự phóng cuối kỳ', clock.ended ? 'Sai lệch' : 'Cần / ngày'].map(h => <th key={h}>{h}</th>)}</tr></thead>
                 <tbody>
-                  {data.rows.map(r => (
+                  {view.rows.map((r, i) => (
                     <tr key={r.k}>
                       <td className="bold">{r.l}</td>
                       <td data-label="Target" title={full(r, r.target)}>{show(r, r.target)}</td>
-                      <td data-label="Thực tế" className="bold" title={full(r, r.actual)}>{show(r, r.actual)}</td>
+                      <td data-label="Thực tế" title={full(r, r.actual)}>
+                        <span className="bold">{show(r, r.actual)}</span>
+                        {BASIS_KEYS.includes(r.k) && <span className="fc-alt" title={full(r, data.bases[other].rows[i].actual)}>{BASIS[other]}: {show(r, data.bases[other].rows[i].actual)}</span>}
+                      </td>
                       <td data-label="% đạt">
                         {pct(r.pct)}
-                        {r.pct !== null && <div className="progress"><span style={{ width: `${Math.min(100, r.pct * 100)}%`, background: `var(--${r.tone === 'slate' ? 'brand' : r.tone})` }} /></div>}
+                        {r.pct !== null && <div className="progress"><span style={{ width: `${Math.max(0, Math.min(100, r.pct * 100))}%`, background: `var(--${r.tone === 'slate' ? 'brand' : r.tone})` }} /></div>}
                       </td>
                       <td data-label="Nhịp"><Badge tone={r.tone} dot>{r.status}{r.pace !== null ? ` · ${Math.round(r.pace * 100)}%` : ''}</Badge></td>
                       <td data-label="Dự phóng" title={full(r, r.projection)}>{show(r, r.projection)}</td>
-                      <td data-label={r.cost ? 'Còn được chi / ngày' : 'Cần / ngày'}>{r.needed === null ? '—' : show(r, Math.ceil(r.needed))}{r.cost && r.needed !== null ? <span className="xs muted"> tối đa</span> : null}</td>
+                      {clock.ended
+                        ? <td data-label="Sai lệch">{signed(forecastError(r.target, r.actual))}</td>
+                        : <td data-label={r.cost ? 'Còn được chi / ngày' : 'Cần / ngày'}>{r.needed === null ? '—' : show(r, Math.ceil(r.needed))}{r.cost && r.needed !== null ? <span className="xs muted"> tối đa</span> : null}</td>}
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <div className="hint">Views, đơn và GMV là số liệu cộng dồn trọn đời (lần cập nhật gần nhất) của các video nộp trong kỳ, không phải GMV phát sinh trong kỳ. Mẫu tính theo ngày gửi, phí theo ngày chốt deal, hoa hồng = GMV × % của deal (hoặc chiến dịch).</div>
+            <div className="hint">
+              {basis === 'period'
+                ? 'Views, đơn, GMV phát sinh trong kỳ = số luỹ kế ở snapshot cuối kỳ trừ snapshot trước đầu kỳ (video nộp trong kỳ tính từ 0).'
+                : 'Views, đơn và GMV là số cộng dồn trọn đời (lần cập nhật gần nhất) của các video nộp trong kỳ, không phải số phát sinh trong kỳ.'}
+              {' '}Mẫu tính theo ngày gửi, phí theo ngày chốt deal, hoa hồng = GMV × % của deal (hoặc chiến dịch). Phí booking chỉ cảnh báo khi vượt target cả kỳ (trên 120% là đỏ), không dự phóng theo ngày.
+            </div>
+            {snapshotNotes(data.quality).length > 0 && <div className="hint">Dữ liệu theo kỳ: {snapshotNotes(data.quality).join('; ')}.</div>}
+            {data.quality.covered === 0 && <div className="hint">Chưa có snapshot nào trong kỳ này.</div>}
           </div>
+
+          {data.history.length > 0 && (
+            <div className="card">
+              <div className="card-title">Độ chính xác các kỳ đã kết thúc · {campName} <span className="xs muted">sai lệch = (thực tế − target) / target</span></div>
+              <div className="stack" style={{ gap: 8 }}>
+                {data.history.map(h => {
+                  const b = pickedBasis || h.basis;
+                  return (
+                    <div key={h.id} className="fc-hist">
+                      <button type="button" className="chip" onClick={() => openSaved({ ...h, campaign_id: campaignId })}>{dmy(h.period_start).slice(0, 5)}–{dmy(h.period_end)}</button>
+                      {METRICS.filter(m => h.errors[b][m.k] !== null).map(m => <span key={m.k} className="small">{m.l} <b>{signed(h.errors[b][m.k])}</b></span>)}
+                      <span className="xs muted">{BASIS[b]}</span>
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="hint">Tính lại mỗi lần xem. Số luỹ kế của video nộp trong kỳ vẫn thay đổi sau khi kỳ kết thúc.</div>
+            </div>
+          )}
 
           <div className="grid g2">
             <div className="card">
@@ -196,7 +243,7 @@ export default function Forecast({ toast }) {
                 <span>{plan ? pct(plan.cir) : '—'}</span><span>≤ {pct(econ.breakeven_cir)}</span>
                 <span>ROAS</span><span className="bold">{times(econ.roas)}</span><span>{plan ? times(plan.roas) : '—'}</span><span>≥ {times(econ.breakeven_roas)}</span>
                 <span>Đóng góp</span>
-                <span className="bold" style={{ color: `var(--${econ.contribution >= 0 ? 'green' : 'red'})` }}>{fmtSigned(econ.contribution)}</span>
+                <span className="bold" style={{ color: econ.contribution === null ? undefined : `var(--${econ.contribution >= 0 ? 'green' : 'red'})` }}>{econ.contribution === null ? '—' : fmtSigned(econ.contribution)}</span>
                 <span>{plan ? fmtSigned(plan.contribution) : '—'}</span><span>0đ</span>
                 <span>Tổng chi</span><span className="bold">{fmtMoney(econ.cost)}đ</span><span>{plan ? `${fmtMoney(plan.cost)}đ` : '—'}</span><span />
               </div>
