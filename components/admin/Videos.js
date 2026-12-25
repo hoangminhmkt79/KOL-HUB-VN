@@ -53,7 +53,7 @@ export default function Videos({ toast, openCreator }) {
     <div className="stack" style={{ gap: 14 }}>
       <div className="page-head">
         <div><h1 className="section-title">Video creator</h1><div className="small muted">{vs.length} video · {fmtNum(totals.views)} views · {fmtNum(totals.orders)} đơn · {fmtMoney(totals.gmv)}đ GMV</div></div>
-        <div className="row">
+        <div className="row wrap">
           <input ref={fileRef} type="file" accept=".csv,.txt" hidden onChange={onFile} />
           <label className="row small muted" style={{ gap: 6 }}>Số liệu tính đến
             <input className="input" type="date" style={{ width: 'auto' }} value={asOf || vnToday()} max={vnToday()} onChange={e => setAsOf(e.target.value)} />
