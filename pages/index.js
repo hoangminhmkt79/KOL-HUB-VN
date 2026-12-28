@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { sourceOf } from '../lib/funnel';
 import { useRouter } from 'next/router';
 import Head from 'next/head';
 import { dealTypeLabel, nicheLabel, fmtNum, fmtDate, fmtMoney, parseMoney, normalizeTikTok } from '../lib/constants';
@@ -79,6 +80,20 @@ function BriefModal({ c, onClose, onApply }) {
 // ================= Form đăng ký nhanh (5 trường, mobile-first) =================
 const FEE_CHIPS = [[300000, '300k'], [500000, '500k'], [1000000, '1 triệu'], [2000000, '2 triệu']];
 const PHONE_RE = /^(\+84|84|0)[0-9]{9,10}$/;
+// Đếm phễu: mỗi bước 1 lần / phiên; lỗi đo không được ảnh hưởng form
+function track(step, cast) {
+  try {
+    const key = `kh_funnel_${step}`;
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, '1');
+    const q = new URLSearchParams(window.location.search);
+    fetch('/api/public/track', {
+      method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ step, cast, source: sourceOf({ acq: q.get('acq'), ref: q.get('ref'), utm_source: q.get('utm_source') }) }),
+    }).catch(() => {});
+  } catch { /* trình duyệt chặn storage → bỏ qua */ }
+}
+
 const EMPTY = { name: '', phone: '', link: '', followers: '', fee: '', cast: 'free', agree: false, website: '' };
 
 function validate(f) {
@@ -101,6 +116,7 @@ function QuickForm({ initial, onDone }) {
   const [loading, setLoading] = useState(false);
   const refs = { name: useRef(), phone: useRef(), link: useRef(), followers: useRef(), fee: useRef(), agree: useRef() };
   useEffect(() => { setF(p => ({ ...p, ...initial })); }, [initial]);
+  useEffect(() => { track('view'); }, []);
 
   const set = k => e => {
     const v = e.target.value;
@@ -118,7 +134,12 @@ function QuickForm({ initial, onDone }) {
     const v = validate(f);
     setErr(v); setTouched({ name: 1, phone: 1, link: 1, followers: 1, fee: 1, agree: 1 });
     const first = ['name', 'phone', 'link', 'followers', 'fee', 'agree'].find(k => v[k]);
-    if (first) { refs[first].current?.focus(); return; }
+    if (first) {
+      track('invalid', f.cast);
+      Object.keys(v).filter(k => v[k]).forEach(k => track(`err_${k}`, f.cast));
+      refs[first].current?.focus(); return;
+    }
+    track('submit', f.cast);
     setLoading(true);
     try {
       const r = await fetch('/api/creators', {
@@ -132,8 +153,9 @@ function QuickForm({ initial, onDone }) {
       });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || 'Gửi chưa được, thử lại giúp mình nhé.');
+      track('success', f.cast);
       onDone({ ...d, name: f.name.trim() });
-    } catch (x) { setServerErr(x.message); } finally { setLoading(false); }
+    } catch (x) { track('server_err', f.cast); setServerErr(x.message); } finally { setLoading(false); }
   };
 
   const fieldErr = k => touched[k] && err[k];
@@ -143,7 +165,7 @@ function QuickForm({ initial, onDone }) {
   );
 
   return (
-    <form onSubmit={submit} noValidate className="stack" style={{ gap: 14 }}>
+    <form onSubmit={submit} noValidate className="stack" style={{ gap: 14 }} onFocus={() => track('start')} onClick={e => { if (e.target.closest('input, button')) track('start'); }}>
       <div className="xs muted" aria-live="polite">{filled >= 4 ? 'Sắp xong — còn tick đồng ý rồi gửi!' : `Còn ${4 - filled} ô nữa`}<div style={{ height: 4, borderRadius: 4, background: 'rgba(0,0,0,.08)', marginTop: 4 }}><div style={{ height: 4, borderRadius: 4, background: 'var(--brand-600,#e0603a)', width: `${filled * 25}%`, transition: 'width .2s' }} /></div></div>
       <div>
         <div className="label" id="cast-l">Bạn muốn nhận gì?</div>
@@ -181,7 +203,7 @@ function QuickForm({ initial, onDone }) {
       </div>
       <div>
         <label className="label" htmlFor="f-phone">Số điện thoại / Zalo</label>
-        {input('phone', { id: 'f-phone', type: 'tel', inputMode: 'tel', autoComplete: 'tel', placeholder: 'Số Zalo — chỉ để team nhắn xác nhận địa chỉ nhận sample' })}
+        {input('phone', { id: 'f-phone', type: 'tel', inputMode: 'tel', autoComplete: 'tel', placeholder: 'Số Zalo để nhận sample' })}
         {fieldErr('phone') && <div className="field-err" id="phone-msg">{err.phone}</div>}
       </div>
       <div>
