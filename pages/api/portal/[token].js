@@ -7,6 +7,7 @@ import { getRules } from '../../../lib/settings';
 import { logEvent } from '../../../lib/events';
 import { parseRateCard, saveRateCard, normRateCard, RC_COLS } from '../../../lib/rateCard';
 import { parseMoney, NICHES } from '../../../lib/constants';
+import { castLabel } from '../../../lib/cast';
 import { engagementScore, potentialOf } from '../../../lib/scoring';
 import { creatorAction, publicDeal } from '../../../lib/deals';
 import { fairPrice, creatorTier } from '../../../lib/pricing';
@@ -62,6 +63,7 @@ async function view(req) {
     creator: {
       name: c.name, handle: c.handle, status: c.status, address: c.address, ship_address: c.ship_address,
       phone: c.phone ? c.phone.replace(/^(.{3}).*(.{3})$/, '$1****$2') : '', score: Number(c.score) || 0,
+      cast_mode: c.cast_mode || '',
       ref_code: c.ref_code, promo_code: c.promo_code, followers: c.followers, applied_at: c.applied_at,
       avg_views: c.avg_views, niche: c.niche, content_type: c.content_type,
       profile_incomplete: !(Number(c.avg_views) > 0) || !NICHE_KEYS.includes(c.niche) || !c.address,
@@ -138,20 +140,17 @@ async function act(req, res) {
         const o = un.rows[0].payload;
         await createSampleFromOrder(db, c.id, { ...o, time: o.time ? new Date(o.time) : null }, 'creator', rules, 'creator');
       } else {
-        // Chưa có trong hệ thống: tạo trước, lần sync/import sau sẽ cập nhật trạng thái vận chuyển
-        const r = await db.query(
-          `INSERT INTO samples (creator_id, tiktok_order_id, status, source, match_method) VALUES ($1,$2,'approved','creator','creator') RETURNING id`,
-          [c.id, orderId]
-        );
-        await logEvent(db, { type: 'sample_created', creator_id: c.id, sample_id: r.rows[0].id, actor: 'creator', message: `Creator khai mã đơn ${orderId}` });
+        // Chưa có trong hệ thống: tạo trước (hoặc gắn vào mẫu đang chờ), lần sync/import sau sẽ cập nhật trạng thái vận chuyển
+        await createSampleFromOrder(db, c.id, { order_id: orderId, raw_status: '', product: '', sku: '', carrier: '', tracking_no: '' }, 'creator', rules, 'creator');
       }
       return { success: true };
     });
   }
 
   if (b.action === 'rate_card') {
-    const rc = await saveRateCard({ query }, c.id, parseRateCard(b));
-    await logEvent(null, { type: 'rate_card_updated', creator_id: c.id, actor: 'creator', message: 'Creator cập nhật bảng giá' });
+    const parsed = parseRateCard(b);
+    const rc = await tx(db => saveRateCard(db, c.id, parsed));
+    await logEvent(null, { type: 'rate_card_updated', creator_id: c.id, actor: 'creator', message: `Creator cập nhật bảng giá${parsed.cast_mode ? ` · ${castLabel(parsed.cast_mode)}` : ''}` });
     return { rate_card: rc };
   }
 

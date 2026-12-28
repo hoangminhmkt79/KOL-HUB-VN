@@ -154,7 +154,7 @@ function QuickForm({ initial, onDone }) {
           </button>
           <button type="button" role="radio" aria-checked={f.cast === 'paid'} className={`cast-opt${f.cast === 'paid' ? ' on' : ''}`}
             onClick={() => { setF(p => ({ ...p, cast: 'paid' })); setTimeout(() => refs.fee.current?.focus(), 30); }}>
-            <b>💰 Có booking fee</b><span>Tự đặt giá gói 2–3 video. Team ghép brand phù hợp.</span>
+            <b>💰 Có phí</b><span>Tự đặt giá gói 2–3 video. Team ghép brand phù hợp.</span>
           </button>
         </div>
         {f.cast === 'paid' && (
@@ -237,7 +237,7 @@ const FAQ = [
   ['Có mất phí gì không?', 'Sample miễn phí và không thu phí creator. Nếu nhận booking có phí, khoản thanh toán chịu khấu trừ thuế TNCN theo quy định — team nói rõ trước khi bạn đồng ý.'],
   ['Cần bao nhiêu follower?', 'Không yêu cầu follower lớn. Team ưu tiên kênh có tương tác thật (lượt xem / follower tốt) và nội dung phù hợp sản phẩm.'],
   ['Có phải đưa mật khẩu hay đăng nhập TikTok không?', 'Không bao giờ. Bạn chỉ gửi link kênh công khai. KOL Hub không yêu cầu mật khẩu, không liên kết hay cấp quyền tài khoản.'],
-  ['Mình không có giá cast thì sao?', 'Chọn "Free cast": nhận sample miễn phí + hoa hồng theo đơn, không cần nhập giá. Nếu chọn "Có booking fee", đây là mức bạn mong muốn cho gói 2–3 video. Team dùng con số này để ghép chiến dịch có ngân sách phù hợp — bạn vẫn nhận, trả giá hoặc từ chối từng offer.'],
+  ['Mình không có giá cast thì sao?', 'Chọn "Free cast": nhận sample miễn phí + hoa hồng theo đơn, không cần nhập giá. Nếu chọn "Có phí", đây là mức bạn mong muốn cho gói 2–3 video. Team dùng con số này để ghép chiến dịch có ngân sách phù hợp — bạn vẫn nhận, trả giá hoặc từ chối từng offer.'],
   ['Khi nào nhận được sample?', 'Team liên hệ qua Zalo trong 24h để xác nhận địa chỉ. Sample được gửi khi hồ sơ được duyệt; bạn theo dõi mã vận đơn ngay trên link cá nhân.'],
   ['"Đẩy Ads" là gì?', 'Video đạt chuẩn (đúng brief, đăng đúng hạn) có thể được brand chạy quảng cáo bằng Spark Ads / GMV Max. Quyết định chạy Ads thuộc về brand, không đảm bảo.'],
 ];

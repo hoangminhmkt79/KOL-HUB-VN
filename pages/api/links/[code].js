@@ -1,6 +1,6 @@
 // Chi tiết 1 mã nguồn (link đa kênh HOẶC bài group FB): tuyển được ai, bao nhiêu, đến bước nào.
 import { query } from '../../../lib/db';
-import { route, bad, notFound, toInt } from '../../../lib/http';
+import { route, bad, notFound, toInt, MAX_MONEY } from '../../../lib/http';
 import { getRules } from '../../../lib/settings';
 import { buildContents, linksFor, originOf } from '../../../lib/links';
 import { FUNNEL_SQL } from '../../../lib/attribution';
@@ -34,7 +34,7 @@ async function update(req) {
   const b = req.body || {};
   const sets = []; const p = [];
   if (b.source_name !== undefined) { p.push(String(b.source_name).trim().slice(0, 200)); sets.push(`source_name=$${p.length}`); }
-  if (b.cost !== undefined) { p.push(Math.max(0, toInt(b.cost))); sets.push(`cost=$${p.length}`); }
+  if (b.cost !== undefined) { p.push(Math.max(0, toInt(b.cost, 0, MAX_MONEY))); sets.push(`cost=$${p.length}`); }
   if (b.note !== undefined) { p.push(String(b.note).slice(0, 500)); sets.push(`note=$${p.length}`); }
   if (!sets.length) bad('Không có gì để cập nhật.');
   p.push(code);
