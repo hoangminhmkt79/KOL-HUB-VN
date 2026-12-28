@@ -11,4 +11,5 @@ Một dòng = một luật + nơi áp dụng. Luật nào đã được smoke/CI
 - Số video là luỹ kế: số theo kỳ = hiệu hai snapshot (`video_stats`); thiếu baseline thì loại và báo, không coi là 0. File cũ hơn chỉ ghi lịch sử; cột không suy ra được thì không ghi 0 thành mốc.
 - Mọi đường ghi views/orders/gmv phải gọi `snapshotVideo`.
 - Xoá một giá trị suy ra được (vd `cast_mode`) phải xoá cả dữ liệu nguồn, nếu không backfill lúc khởi động điền lại.
+- Một phễu chỉ một đơn vị đếm (phiên hoặc hồ sơ); trộn đơn vị ra tỷ lệ > 100%.
 - Nhiều agent sửa song song: chia file rõ ràng, rồi QC lại bản gộp — test riêng từng phần không bắt được lỗi ghép.

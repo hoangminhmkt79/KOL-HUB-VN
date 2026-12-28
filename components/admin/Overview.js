@@ -1,3 +1,4 @@
+import SignupFunnel from './SignupFunnel';
 import { api, useLoad, Kpi, Avatar } from '../ui';
 import { fmtMoney, fmtNum, fmtDateTime, daysUntil } from '../../lib/constants';
 
@@ -69,6 +70,8 @@ export default function Overview({ go, openCreator }) {
           <Kpi label="Tuyển group FB" value={`${fmtNum(data.fb?.activated)} kích hoạt`} sub={<span style={{ cursor: 'pointer', textDecoration: 'underline' }} onClick={() => go('recruit')}>{fmtNum(data.fb?.clicks)} click · {fmtNum(data.fb?.signups)} signup · {fmtNum(data.fb?.groups)} group</span>} />
         </div>
       )}
+
+      <SignupFunnel />
 
       <div className="grid g-main">
         <div className="card">

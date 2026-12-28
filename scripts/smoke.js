@@ -130,6 +130,16 @@ async function main() {
 
   await videoStats(c2);
 
+  const track = step => call('POST', '/api/public/track', { step, source: 'direct' }, false);
+  const before = (await call('GET', '/api/admin/funnel?days=1')).body.events || [];
+  const count = (ev, step) => ev.filter(e => e.step === step).reduce((a, e) => a + e.n, 0);
+  check('track bước hợp lệ', (await track('view')).status === 200);
+  check('track từ chối bước lạ', (await track('hack')).status === 400);
+  await track('success');
+  const after = (await call('GET', '/api/admin/funnel?days=1')).body.events || [];
+  check('funnel đếm view và success', count(after, 'view') === count(before, 'view') + 1 && count(after, 'success') === count(before, 'success') + 1, after);
+  check('funnel admin cần đăng nhập', (await call('GET', '/api/admin/funnel', null, false)).status === 401);
+
   for (const p of ['/api/admin/overview', '/api/campaigns', '/api/deals', '/api/samples', '/api/videos']) {
     check(`GET ${p}`, (await call('GET', p)).status === 200);
   }
